@@ -1,6 +1,5 @@
 import type { MeetingItem, MeetingAiConfig, MeetingActionItem, TaskPriority } from './types';
-import { tryCloudProviders } from './providers';
-import { checkOllama } from './ai';
+import { routeAi } from './aiRouter';
 
 export const DEFAULT_MEETINGS_AI_CONFIG: MeetingAiConfig = {
   useDedicatedKey: false,
@@ -127,11 +126,10 @@ export interface MeetingAnalysisResult {
  */
 export async function analyzeMeetingWithAi(
   transcript: string,
-  cfgOverride?: MeetingAiConfig,
+  _cfgOverride?: MeetingAiConfig,
   templateId: MeetingTemplateId = 'general',
   liveNotes?: string
 ): Promise<MeetingAnalysisResult> {
-  const cfg = cfgOverride || getMeetingAiConfig();
   const template = getMeetingTemplate(templateId);
 
   const systemPrompt = `Siz professional AI Meeting Assistant va kotibsiz (Notion AI uslubida).
@@ -170,64 +168,14 @@ Hech qanday boshqa so'z yoki markdown belgilarisiz, toza JSON bering.`;
     userPrompt += `\n\n━━━━━━━━━━━━━━━━━━━━\nUchrashuv davomida yozilgan jonli qaydlar va kun tartibi:\n${liveNotes.trim()}`;
   }
 
-  // 1. Try dedicated provider if enabled
-  if (cfg.useDedicatedKey && cfg.apiKey.trim().length > 0) {
-    try {
-      let rawText: string | null = null;
-      if (cfg.provider === 'gemini') {
-        rawText = await callGeminiDirect(userPrompt, systemPrompt, cfg.apiKey.trim(), cfg.model.trim() || 'gemini-2.0-flash');
-      } else if (cfg.provider === 'openai' || cfg.provider === 'deepseek' || cfg.provider === 'groq') {
-        rawText = await callOpenAiCompatible(cfg.provider, userPrompt, systemPrompt, cfg.apiKey.trim(), cfg.model.trim());
-      }
-
-      if (rawText) {
-        const parsed = parseMeetingJson(rawText, cfg.provider, cfg.model);
-        if (parsed) return parsed;
-      }
-    } catch (err) {
-      console.warn('[MeetingAI] Dedicated key call error, falling back:', err);
-    }
+  const routed = await routeAi({ feature: 'meeting', prompt: userPrompt, system: systemPrompt, cloudFields: ['meeting transcript', 'live notes', 'meeting template'] });
+  if (routed.text) {
+    const parsed = parseMeetingJson(routed.text, routed.source, routed.model || 'local');
+    if (parsed) return parsed;
   }
+  if (routed.source === 'fallback') return ruleBasedMeetingAnalysis(transcript);
 
-  // 2. Try global enabled cloud providers
-  try {
-    const cloudHit = await tryCloudProviders(userPrompt, systemPrompt);
-    if (cloudHit?.text) {
-      const parsed = parseMeetingJson(cloudHit.text, cloudHit.source, cloudHit.model);
-      if (parsed) return parsed;
-    }
-  } catch (err) {
-    console.warn('[MeetingAI] Cloud provider fallback error:', err);
-  }
-
-  // 3. Try Local Ollama if available
-  try {
-    const ollama = await checkOllama();
-    if (ollama.online && ollama.model && ollama.host) {
-      const ollamaRes = await fetch(`${ollama.host}/api/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: ollama.model,
-          prompt: `${systemPrompt}\n\n${userPrompt}`,
-          stream: false,
-          format: 'json',
-        }),
-        signal: AbortSignal.timeout(60000),
-      });
-      if (ollamaRes.ok) {
-        const data = await ollamaRes.json();
-        if (data?.response) {
-          const parsed = parseMeetingJson(data.response, 'Ollama (Local)', ollama.model);
-          if (parsed) return parsed;
-        }
-      }
-    }
-  } catch {
-    /* ignore */
-  }
-
-  // 4. Smart heuristic rule-based extraction fallback
+  // The router owns every provider attempt. Keep this deterministic fallback local.
   return ruleBasedMeetingAnalysis(transcript);
 }
 
@@ -243,62 +191,18 @@ export async function askMeetingQuestion(
   transcript: string,
   question: string,
   contextMeeting?: Partial<MeetingItem> | null,
-  cfgOverride?: MeetingAiConfig
+  _cfgOverride?: MeetingAiConfig
 ): Promise<string> {
-  const cfg = cfgOverride || getMeetingAiConfig();
   const systemPrompt = `Siz uchrashuv yozuvlari bo'yicha aqlli yordamchisiz.
 Quyida uchrashuv transkripti berilgan. Foydalanuvchining savoliga FAQAT shu transkript ma'lumotlariga tayanib, aniq va lo'nda o'zbek tilida javob bering.
 Agar uchrashuvda bu haqida aytilmagan bo'lsa, "Uchrashuv davomida bu mavzu tilga olinmagan" deb ochiq ayting.`;
 
   const userPrompt = `Transkript:\n${transcript}\n\nSavol: ${question}`;
+  const routed = await routeAi({ feature: 'meeting', prompt: userPrompt, system: systemPrompt, cloudFields: ['meeting transcript', 'user question'] });
+  if (routed.text) return routed.text;
+  if (routed.source === 'fallback') return smartMeetingAnswer(transcript, question, contextMeeting);
 
-  // 1. Dedicated Key
-  if (cfg.useDedicatedKey && cfg.apiKey.trim().length > 0) {
-    try {
-      if (cfg.provider === 'gemini') {
-        const res = await callGeminiDirect(userPrompt, systemPrompt, cfg.apiKey.trim(), cfg.model.trim() || 'gemini-2.0-flash');
-        if (res) return res;
-      } else {
-        const res = await callOpenAiCompatible(cfg.provider as any, userPrompt, systemPrompt, cfg.apiKey.trim(), cfg.model.trim());
-        if (res) return res;
-      }
-    } catch {
-      /* ignore */
-    }
-  }
-
-  // 2. Global Cloud Providers
-  try {
-    const cloud = await tryCloudProviders(userPrompt, systemPrompt);
-    if (cloud?.text) return cloud.text;
-  } catch {
-    /* ignore */
-  }
-
-  // 3. Local Ollama if available
-  try {
-    const ollama = await checkOllama();
-    if (ollama.online && ollama.model && ollama.host) {
-      const ollamaRes = await fetch(`${ollama.host}/api/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: ollama.model,
-          prompt: `${systemPrompt}\n\n${userPrompt}`,
-          stream: false,
-        }),
-        signal: AbortSignal.timeout(45000),
-      });
-      if (ollamaRes.ok) {
-        const oData = await ollamaRes.json();
-        if (oData?.response?.trim()) return oData.response.trim();
-      }
-    }
-  } catch {
-    /* ignore */
-  }
-
-  // 4. Intelligent Context-Aware Extraction Engine (Always returns real, relevant facts)
+  // The router owns every provider attempt. Keep this deterministic fallback local.
   return smartMeetingAnswer(transcript, question, contextMeeting);
 }
 
@@ -410,10 +314,8 @@ function smartMeetingAnswer(
  */
 export async function diarizeTranscriptWithAi(
   transcript: string,
-  cfgOverride?: MeetingAiConfig
+  _cfgOverride?: MeetingAiConfig
 ): Promise<string> {
-  const cfg = cfgOverride || getMeetingAiConfig();
-
   const systemPrompt = `Siz professional audio kotib va nutq tahlilchisi (Speech Diarization AI) mutaxassisiz.
 Quyidagi uchrashuv transkriptini diqqat bilan o'rganing va gapiruvchi turli shaxslarni (spikerlarni) mantiqiy dialog ko'rinishida ajrating.
 Har bir yangi spiker uchun aniq quyidagi formatda yangi qatordan yozing:
@@ -426,30 +328,10 @@ Faqat spikerlarga ajratilgan toza transkript matnini qaytaring, boshqa hech qand
 
   const userPrompt = `Uchrashuv transkripti:\n\n${transcript}`;
 
-  // 1. Dedicated provider if enabled
-  if (cfg.useDedicatedKey && cfg.apiKey.trim().length > 0) {
-    try {
-      if (cfg.provider === 'gemini') {
-        const res = await callGeminiDirect(userPrompt, systemPrompt, cfg.apiKey.trim(), cfg.model.trim() || 'gemini-2.0-flash');
-        if (res?.trim()) return res.trim();
-      } else if (cfg.provider === 'openai' || cfg.provider === 'deepseek' || cfg.provider === 'groq') {
-        const res = await callOpenAiCompatible(cfg.provider, userPrompt, systemPrompt, cfg.apiKey.trim(), cfg.model.trim());
-        if (res?.trim()) return res.trim();
-      }
-    } catch (err) {
-      console.warn('[diarizeTranscriptWithAi] dedicated call failed:', err);
-    }
-  }
+  const routed = await routeAi({ feature: 'meeting', prompt: userPrompt, system: systemPrompt, cloudFields: ['meeting transcript'] });
+  if (routed.text.trim()) return routed.text.trim();
 
-  // 2. Cloud provider fallback
-  try {
-    const cloudHit = await tryCloudProviders(userPrompt, systemPrompt);
-    if (cloudHit?.text?.trim()) return cloudHit.text.trim();
-  } catch (err) {
-    console.warn('[diarizeTranscriptWithAi] cloud provider fallback failed:', err);
-  }
-
-  // 3. Fallback heuristic: alternate every 2-3 sentences between Spiker 1 and Spiker 2
+  // Deterministic fallback: alternate every 2-3 sentences between Spiker 1 and Spiker 2
   const sentences = transcript.split(/(?<=[.!?\n])\s+/).filter((s) => s.trim().length > 0);
   if (sentences.length <= 1) return `[Spiker 1]: ${transcript}`;
 
@@ -489,63 +371,6 @@ export function renameSpeakerInTranscript(
   return transcript.replace(regex, `[${cleanNew}]`);
 }
 
-async function callGeminiDirect(prompt: string, system: string, key: string, model: string): Promise<string | null> {
-  const text = system ? `${system}\n\n${prompt}` : prompt;
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text }] }],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 4096,
-        },
-      }),
-      signal: AbortSignal.timeout(60000),
-    }
-  );
-  if (!res.ok) return null;
-  const data = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts as Array<{ text?: string }> | undefined;
-  return (parts ?? []).map((p) => p.text ?? '').join('').trim() || null;
-}
-
-async function callOpenAiCompatible(
-  provider: 'openai' | 'deepseek' | 'groq' | string,
-  prompt: string,
-  system: string,
-  key: string,
-  model: string
-): Promise<string | null> {
-  const urlMap: Record<string, string> = {
-    openai: 'https://api.openai.com/v1/chat/completions',
-    deepseek: 'https://api.deepseek.com/chat/completions',
-    groq: 'https://api.groq.com/openai/v1/chat/completions',
-  };
-  const endpoint = urlMap[provider] || urlMap.openai;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${key}`,
-    },
-    body: JSON.stringify({
-      model: model || (provider === 'groq' ? 'llama-3.3-70b-versatile' : provider === 'deepseek' ? 'deepseek-chat' : 'gpt-4o-mini'),
-      messages: [
-        ...(system ? [{ role: 'system', content: system }] : []),
-        { role: 'user', content: prompt },
-      ],
-      response_format: { type: 'json_object' },
-      stream: false,
-    }),
-    signal: AbortSignal.timeout(60000),
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
-  return data?.choices?.[0]?.message?.content?.trim() || null;
-}
 
 function parseMeetingJson(raw: string, provider: string, model: string): MeetingAnalysisResult | null {
   try {

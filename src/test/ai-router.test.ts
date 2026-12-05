@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAiMode, setAiMode, routeAi } from '../lib/aiRouter';
 import { validateLoopbackHost } from '../lib/localAi';
+import { transcribeAudioDetailed } from '../lib/stt';
+import { analyzeMeetingWithAi } from '../lib/meetings';
 
 beforeEach(() => {
   localStorage.clear();
@@ -20,6 +22,16 @@ describe('local AI policy', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
     const result = await routeAi({ feature: 'standup', prompt: 'task nomi', cloudFields: ['task nomi'] });
     expect(result.source).toBe('fallback');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks cloud STT and meeting cloud fallback in local-only mode', async () => {
+    setAiMode('local_only');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    const stt = await transcribeAudioDetailed(new Uint8Array([1, 2, 3]), 'uz', 'matn fallback');
+    expect(stt.source).toBe('web-speech');
+    const meeting = await analyzeMeetingWithAi('Qisqa uchrashuv matni');
+    expect(meeting.providerUsed).toBe('Lokal Tahlil');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

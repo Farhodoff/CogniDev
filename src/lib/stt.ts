@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from './vault';
 import { transcribeAudioCloud } from './providers';
+import { getAiMode } from './aiRouter';
 
 export interface SttStatus {
   binaryOk: boolean;
@@ -163,6 +164,15 @@ export async function transcribeAudioDetailed(
     } catch (tauriErr) {
       console.warn('[STT] transcribe_audio_detailed failed, checking cloud/web fallbacks:', tauriErr);
     }
+  }
+
+  // Cloud STT is explicitly disabled in local-only mode; local whisper/web speech remain available.
+  if (getAiMode() === 'local_only') {
+    return {
+      text: liveSpeechFallback?.trim() || '',
+      detectedLang: lang === 'auto' ? 'uz' : lang,
+      source: liveSpeechFallback?.trim() ? 'web-speech' : 'offline-fallback',
+    };
   }
 
   // 2. Cloud AI fallback (Groq whisper-large-v3 / Gemini Multimodal / OpenAI whisper)
