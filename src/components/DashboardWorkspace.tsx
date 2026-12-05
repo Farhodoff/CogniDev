@@ -31,6 +31,7 @@ import {
   Mic,
 } from 'lucide-react';
 import { useSynapse } from '../lib/store';
+import DailyChecklist from './DailyChecklist';
 import { callAi } from '../lib/ai';
 import { formatShortcut } from '../lib/platform';
 import type { ScheduleBlock, Task } from '../lib/types';
@@ -554,6 +555,7 @@ ${realContext}`;
 
           {/* LEFT 8 COLUMNS: Main Cockpit */}
           <div className="lg:col-span-8 space-y-4 min-w-0">
+            <DailyChecklist />
 
             {/* Real-time Metrics Push Live Status Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-black/40 to-purple-500/10 border border-emerald-500/20 shadow-sm backdrop-blur-md">
