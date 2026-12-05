@@ -62,7 +62,7 @@ curl -L -o ~/.cognidev/models/ggml-rubaistt.bin \
 ## 🌟 To'liq Imkoniyatlar & Modullar (All Features)
 
 ### 1. 🎙️ Mahalliy O'zbekcha Ovozli Standup & AI Meetings
-Ovoz bilan fikrlarni, rejalarni va kundalik hisobotlarni yozish. Barcha hisoblashlar to'g'ridan-to'g'ri kompyuteringizning o'zida (Apple Silicon Metal / CPU) amalga oshadi, ovoz hech qanday tashqi serverga yuborilmaydi.
+Ovoz bilan fikrlarni, rejalarni va kundalik hisobotlarni yozish. Ovoz va Ollama orqali AI tahlili mahalliy qurilmada ishlaydi. Bulutli AI faqat Settings’dagi aniq rejim va har bir funksiya uchun tasdiqdan keyin ishlaydi; provider API kalitlari qo‘shilsa, tasdiqlangan prompt maydonlari tanlangan cloud provider’ga yuboriladi.
 
 <div align="center">
   <img src="./docs/images/cognidev-voice-standup.png" alt="CogniDev Ovozli Standup Modali" width="94%" style="border-radius: 12px; margin: 16px 0;" />
@@ -72,6 +72,12 @@ Ovoz bilan fikrlarni, rejalarni va kundalik hisobotlarni yozish. Barcha hisoblas
 * **Avtomatik qoralama**: kuzatiladigan Git repolaridagi joriy foydalanuvchi commitlari, vazifalar, blockerlar va faol Learning Goal'lar asosida deterministik matn tuziladi. Qoralama faqat **Saqlash** bosilganda saved bo'ladi.
 * **DailyChecklist** morning/evening standup ichida ham ko'rinadi va dashboard bilan bir xil manbadan foydalanadi; saqlangan sessiyada bajarilgan/jami va streak qisqacha yoziladi.
 * **AI Murabbiy ovozli savollari**: ovozli STT ishlamasa, matn bilan davom etish mumkin. "Silliqlash" bulutli AI'ga yuborishdan oldin commit xabarlari va task nomlari haqida bir martalik maxfiylik tasdig'ini so'raydi; mahalliy provider ishlatilsa, ma'lumot qurilmadan chiqmaydi.
+
+### 2.6. Lokal AI (Ollama) va maxfiylik
+
+Settings → AI Providers → Local AI bo‘limida default manzil `http://127.0.0.1:11434`. Ollama o‘rnatilmagan bo‘lsa, uni [ollama.com](https://ollama.com) saytidan o‘rnating va masalan `ollama run llama3.2` buyrug‘i bilan modelni foydalanuvchi o‘zi yuklasin. CogniDev avtomatik model yuklab olmaydi. Host faqat `127.0.0.1`, `localhost` yoki `::1` bo‘lishi mumkin.
+
+Yangi o‘rnatishda **Faqat mahalliy** rejim ishlatiladi. **Mahalliy, keyin bulut** yoki **Bulut** rejimi tanlansa ham, bulutga yuborishdan oldin funksiya va yuboriladigan maydonlar ko‘rsatiladi. AI maxfiylik jurnali faqat funksiya/provider/maydon nomlarini saqlaydi, prompt matnini saqlamaydi va backup’ga kirmaydi.
 
 ### 2.5. Vazifa ↔ Git commit bog'lanishi va vaqt hisobi
 Task raqamlari mavjud task ID'larini o'zgartirmasdan barqaror ravishda beriladi. Commit xabaridagi `#12`, `closes #12`, `fixes #12`, `refs #12` yoki `task-12` branch naqshi task bilan avtomatik bog'lanishi mumkin. Faqat lokal repodagi `git config user.email` bilan mos commitlar olinadi. `closes/fixes` taskni avtomatik yopmaydi — ilova avval **Yopilsinmi?** tasdig'ini ko'rsatadi.

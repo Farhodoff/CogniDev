@@ -5,7 +5,9 @@ import {
   type CloudProviderId,
 } from '../lib/providers';
 import { getJevKey, loadJevKey, setJevKey, testJev } from '../lib/jev';
-import { checkOllama } from '../lib/ai';
+
+import { checkLocalOllama, getLocalAiSettings, pullLocalModel, setLocalAiSettings } from '../lib/localAi';
+import { clearAiPrivacyLog, getAiMode, getAiPrivacyLog, setAiMode, type AiMode } from '../lib/aiRouter';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from '../lib/vault';
 import { isTeamCockpitEnabled, setTeamCockpitEnabled } from '../lib/featureFlags';
@@ -30,6 +32,11 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
     online: false,
     models: [],
   });
+  const [localSettings, setLocalSettings] = useState(getLocalAiSettings());
+  const [aiMode, setAiModeState] = useState<AiMode>(getAiMode());
+  const [pullStatus, setPullStatus] = useState('');
+  const [localError, setLocalError] = useState('');
+  const [privacyLog, setPrivacyLog] = useState(getAiPrivacyLog());
 
   useEffect(() => {
     if (open) {
@@ -39,16 +46,11 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
         loadJevKey().then((key) => setJevKeyState(key)),
       ]).finally(() => setKeysReady(true));
       if (isTauri) invoke<{ host: string; port: number; token: string }>('get_metrics_config').then((config) => { setMetricsConfig(config); setMetricsPort(String(config.port)); }).catch(() => {});
-      checkOllama().then((res) => {
-        setOllamaStatus({
-          checked: true,
-          online: res.online,
-          models: res.models || [],
-          host: res.host,
-        });
+      checkLocalOllama(localSettings).then((res) => {
+        setOllamaStatus({ checked: true, online: res.online, models: res.models, host: localSettings.host });
       }).catch(() => {});
     }
-  }, [open]);
+  }, [open, localSettings]);
 
   if (!open) return null;
   void tick;
@@ -104,16 +106,19 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
   async function onTestOllama() {
     setTesting('ollama');
     try {
-      const res = await checkOllama();
-      setOllamaStatus({
-        checked: true,
-        online: res.online,
-        models: res.models || [],
-        host: res.host,
-      });
-    } finally {
-      setTesting(null);
-    }
+      const res = await checkLocalOllama(localSettings);
+      setOllamaStatus({ checked: true, online: res.online, models: res.models, host: localSettings.host });
+    } finally { setTesting(null); }
+  }
+
+  function saveLocalHost(raw: string) {
+    try { setLocalSettings(setLocalAiSettings({ host: raw })); setLocalError(''); } catch (error) { setLocalError(error instanceof Error ? error.message : 'Manzil noto‘g‘ri'); }
+  }
+
+  async function onPullModel() {
+    setPullStatus('Yuklanmoqda...');
+    try { const model = localSettings.model || 'llama3.2'; setLocalSettings(setLocalAiSettings({ model })); await pullLocalModel(model, setPullStatus, localSettings); setPullStatus('Model yuklandi ✓'); await onTestOllama(); }
+    catch (error) { setPullStatus(error instanceof Error ? error.message : 'Model yuklanmadi'); }
   }
 
   return (
@@ -232,6 +237,12 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
             );
           })}
 
+          <div className="rounded-xl border border-violet-500/20 bg-violet-500/[0.04] p-3.5 space-y-2">
+            <div className="flex items-center justify-between"><span className="text-[13px] font-bold text-zinc-100">AI maxfiylik rejimi</span><select value={aiMode} onChange={(e) => { const mode = e.target.value as AiMode; setAiMode(mode); setAiModeState(mode); }} className="rounded border border-white/10 bg-black/40 px-2 py-1 text-xs text-white"><option value="local_only">Faqat mahalliy</option><option value="local_then_cloud">Mahalliy, keyin bulut (tasdiq bilan)</option><option value="cloud">Bulut (har safar tasdiq bilan)</option></select></div>
+            <p className="text-[11px] text-zinc-400">Yangi o‘rnatishda mahalliy rejim default. Bulut rejimida ham har bir funksiya yuboriladigan maydonlarni ko‘rsatib tasdiq so‘raydi.</p>
+            <div className="flex items-center justify-between"><span className="text-[11px] text-zinc-500">Jurnal: {privacyLog.length} ta metadata yozuvi</span><button type="button" onClick={() => { clearAiPrivacyLog(); setPrivacyLog([]); }} className="rounded border border-white/10 px-2 py-1 text-[10px] text-zinc-300">Jurnalni tozalash</button></div>
+          </div>
+
           {/* Local Ollama Status & Config */}
           <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-3.5">
             <div className="flex items-center gap-2.5">
@@ -266,7 +277,9 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
               )}
             </p>
 
-            <div className="mt-2.5 flex items-center justify-between">
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <input value={localSettings.host} onChange={(e) => setLocalSettings((current) => ({ ...current, host: e.target.value }))} onBlur={(e) => saveLocalHost(e.target.value)} className="min-w-0 flex-1 rounded border border-white/10 bg-black/40 px-2 py-1 font-mono text-[10px] text-white" aria-label="Ollama manzili" />
+              <select value={localSettings.model} onChange={(e) => setLocalSettings(setLocalAiSettings({ model: e.target.value }))} className="max-w-[160px] rounded border border-white/10 bg-black/40 px-2 py-1 text-[10px] text-white"><option value="">Avtomatik model</option>{ollamaStatus.models.map((model) => <option key={model} value={model}>{model}</option>)}</select>
               <span className="font-mono text-[11px] text-zinc-500">
                 {ollamaStatus.host || 'http://127.0.0.1:11434'}
               </span>
@@ -278,7 +291,10 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
                 <RefreshCw size={12} className={testing === 'ollama' ? 'animate-spin' : ''} />
                 <span>Tekshirish</span>
               </button>
+              <button type="button" onClick={() => void onPullModel()} disabled={testing !== null} className="rounded-lg border border-amber-500/20 px-2 py-1 text-[10px] text-amber-300">Model pull</button>
             </div>
+            {localError && <p className="mt-2 text-[10px] text-rose-300">{localError}</p>}
+            {pullStatus && <p className="mt-2 text-[10px] text-amber-300">{pullStatus}</p>}
           </div>
 
           {/* Jev — decision model (no text generation) */}
