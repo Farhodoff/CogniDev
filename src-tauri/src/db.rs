@@ -133,7 +133,7 @@ mod tests {
             let applied: bool = conn
                 .query_row(
                     "SELECT EXISTS(SELECT 1 FROM __cognidev_test_migrations WHERE version = ?1)",
-                    [migration.version as i64],
+                    [migration.version],
                     |row| row.get(0),
                 )
                 .unwrap();
@@ -142,7 +142,7 @@ mod tests {
                     .expect("apply migration to fixture");
                 conn.execute(
                     "INSERT INTO __cognidev_test_migrations(version) VALUES (?1)",
-                    [migration.version as i64],
+                    [migration.version],
                 )
                 .unwrap();
             }
@@ -152,7 +152,7 @@ mod tests {
             let applied: bool = conn
                 .query_row(
                     "SELECT EXISTS(SELECT 1 FROM __cognidev_test_migrations WHERE version = ?1)",
-                    [migration.version as i64],
+                    [migration.version],
                     |row| row.get(0),
                 )
                 .unwrap();
