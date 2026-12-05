@@ -22,6 +22,7 @@ import {
   RotateCcw,
   CheckCircle2,
   Layers,
+  Target,
 } from 'lucide-react';
 import { useSynapse } from '../lib/store';
 import { analyzeLearningLog } from '../lib/ai';
@@ -53,6 +54,10 @@ export default function RoadmapWorkspace() {
   const {
     roadmaps,
     selectedRoadmapId,
+    tasks,
+    learningGoals,
+    createLearningGoal,
+    setTaskLearningGoal,
     selectRoadmap,
     toggleTopicDone,
     learningLogs,
@@ -158,6 +163,20 @@ export default function RoadmapWorkspace() {
     () => roadmaps.find((r) => r.id === selectedRoadmapId) ?? roadmaps[0] ?? null,
     [roadmaps, selectedRoadmapId],
   );
+
+  const currentLearningGoal = useMemo(
+    () => currentRoadmap ? learningGoals.find((goal) => goal.id === `goal-from-roadmap:${currentRoadmap.id}`) ?? null : null,
+    [currentRoadmap, learningGoals],
+  );
+  const linkedGoalTasks = useMemo(
+    () => currentLearningGoal ? tasks.filter((task) => task.learning_goal_id === currentLearningGoal.id) : [],
+    [currentLearningGoal, tasks],
+  );
+  const handleCreateLearningGoal = async () => {
+    if (!currentRoadmap || currentLearningGoal) return;
+    await createLearningGoal(currentRoadmap.title, currentRoadmap.description, `goal-from-roadmap:${currentRoadmap.id}`);
+    setHud('Learning Goal yaratildi ✓');
+  };
 
   // Flashcards for current roadmap (or all if no roadmap selected)
   const roadmapFlashcards = useMemo(() => {
@@ -679,6 +698,37 @@ export default function RoadmapWorkspace() {
           </select>
         </div>
       </div>
+
+      {/* Learning Goal bridge: roadmap progress remains readable while tasks gain an explicit goal link. */}
+      <section className="border-b border-white/[0.06] bg-amber-500/[0.03] px-6 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Target size={15} className="text-amber-300" />
+            <div>
+              <p className="text-[12px] font-semibold text-amber-200">Learning Goal</p>
+              <p className="text-[11px] text-zinc-500">Roadmap tasklarini bitta o‘rganish maqsadiga ulang.</p>
+            </div>
+          </div>
+          {currentLearningGoal ? (
+            <span className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300">
+              {linkedGoalTasks.length} ta task bog‘langan · {currentLearningGoal.progress}%
+            </span>
+          ) : (
+            <button onClick={handleCreateLearningGoal} disabled={!currentRoadmap} className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-200 disabled:opacity-50">
+              Goal yaratish
+            </button>
+          )}
+        </div>
+        {currentLearningGoal && tasks.filter((task) => task.learning_goal_id !== currentLearningGoal.id).slice(0, 3).length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {tasks.filter((task) => task.learning_goal_id !== currentLearningGoal.id).slice(0, 3).map((task) => (
+              <button key={task.id} onClick={() => setTaskLearningGoal(task.id, currentLearningGoal.id)} className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-[10px] text-zinc-300 hover:border-amber-400/40">
+                + {task.title.slice(0, 42)}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* ── ROADMAPS SWITCHER TAB BAR (ALL UPLOADED ROADMAPS) ── */}
       {roadmaps.length > 0 && (

@@ -37,6 +37,7 @@ export interface Task {
   id: string;
   workspace_id: string;
   group_id?: string | null;
+  learning_goal_id?: string | null;
   space_id?: string | null;
   title: string;
   status: TaskStatus;
@@ -293,6 +294,16 @@ export interface RoadmapItem {
   stack: string;
   description: string;
   milestones: RoadmapMilestone[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LearningGoal {
+  id: string;
+  title: string;
+  purpose: string;
+  status: 'active' | 'paused' | 'completed';
+  progress: number;
   created_at: string;
   updated_at: string;
 }

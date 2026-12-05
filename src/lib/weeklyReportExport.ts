@@ -11,6 +11,7 @@ export interface WeeklyReportExportOptions {
   startDate?: string;
   endDate?: string;
   includeAllTasks?: boolean;
+  learningGoals?: Array<{ id: string; title: string; progress: number }>;
 }
 
 export interface WeeklyReportData {
@@ -30,6 +31,7 @@ export interface WeeklyReportData {
   aiSummary: string;
   bottlenecks: string[];
   recommendations: string[];
+  learningGoalSummary: string[];
 }
 
 /**
@@ -111,6 +113,10 @@ export function buildWeeklyReportData(
           "Kechikayotgan yoki faol vazifalarni ertalabki Deep Work blokiga rejalashtiring",
           "Keyingi hafta uchun prioritetlarni sprint boshida belgilab oling",
         ];
+  const learningGoalSummary = (options.learningGoals ?? []).map((goal) => {
+    const linked = workingTasks.filter((task) => task.learning_goal_id === goal.id).length;
+    return `${goal.title}: ${goal.progress}% · ${linked} ta bog‘langan task`;
+  });
 
   return {
     userName: options.userName || 'Dasturchi',
@@ -129,6 +135,7 @@ export function buildWeeklyReportData(
     aiSummary,
     bottlenecks,
     recommendations,
+    learningGoalSummary,
   };
 }
 
@@ -170,6 +177,9 @@ export function generateWeeklyReportCsv(data: WeeklyReportData): string {
   }
   if (data.recommendations.length > 0) {
     rows.push([escapeCsvCell('AI Tavsiyalari'), escapeCsvCell(data.recommendations.join('; '))].join(','));
+  }
+  if (data.learningGoalSummary.length > 0) {
+    rows.push([escapeCsvCell('LEARNING GOALS'), escapeCsvCell(data.learningGoalSummary.join('; '))].join(','));
   }
   rows.push('');
 
@@ -314,6 +324,12 @@ export function generateWeeklyReportText(data: WeeklyReportData): string {
   if (data.recommendations.length > 0) {
     lines.push('Keyingi hafta uchun AI tavsiyalari:');
     data.recommendations.forEach((r, i) => lines.push(`  ${i + 1}. ${r}`));
+    lines.push('');
+  }
+
+  if (data.learningGoalSummary.length > 0) {
+    lines.push('Learning Goals:');
+    data.learningGoalSummary.forEach((goal) => lines.push(`  • ${goal}`));
     lines.push('');
   }
 

@@ -10,6 +10,7 @@ import type {
   NoteDoc,
   RoadmapItem,
   LearningLog,
+  LearningGoal,
   ProjectIdea,
   ScheduledReminder,
   MeetingItem,
@@ -106,6 +107,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     assignee_name2 TEXT,
     assignee_avatar2 TEXT,
     tags TEXT DEFAULT '[]',
+    learning_goal_id TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
@@ -164,6 +166,15 @@ CREATE TABLE IF NOT EXISTS learning_logs (
     ai_feedback TEXT DEFAULT '',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY(roadmap_id) REFERENCES roadmaps(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS learning_goals (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    purpose TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'active',
+    progress INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS project_ideas (
     id TEXT PRIMARY KEY,
@@ -269,6 +280,7 @@ export async function migrate(): Promise<void> {
     "tags TEXT DEFAULT '[]'",
     'due_time TEXT',
     'reminder_enabled INTEGER DEFAULT 0',
+    'learning_goal_id TEXT',
   ]) {
     try {
       await db.execute(`ALTER TABLE tasks ADD COLUMN ${col}`);
@@ -391,12 +403,13 @@ export async function fetchPrompts(taskId: string): Promise<PromptEntry[]> {
 export async function insertTask(t: Omit<Task, 'created_at' | 'updated_at'>): Promise<void> {
   const db = await getDb();
   await db.execute(
-    `INSERT OR REPLACE INTO tasks (id, workspace_id, group_id, title, status, priority, git_branch, pr_url, ai_source, assignee_name, assignee_avatar, assignee_name2, assignee_avatar2, tags)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+    `INSERT OR REPLACE INTO tasks (id, workspace_id, group_id, learning_goal_id, title, status, priority, git_branch, pr_url, ai_source, assignee_name, assignee_avatar, assignee_name2, assignee_avatar2, tags)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
     [
       t.id,
       t.workspace_id,
       t.group_id ?? null,
+      t.learning_goal_id ?? null,
       t.title,
       t.status,
       t.priority,
@@ -420,6 +433,11 @@ export async function updateTaskTags(id: string, tags: string[]): Promise<void> 
 export async function updateTaskMeta(id: string, status: Task['status'], priority: Task['priority']): Promise<void> {
   const db = await getDb();
   await db.execute('UPDATE tasks SET status = $1, priority = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3', [status, priority, id]);
+}
+
+export async function updateTaskLearningGoal(id: string, goalId: string | null): Promise<void> {
+  const db = await getDb();
+  await db.execute('UPDATE tasks SET learning_goal_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2', [goalId, id]);
 }
 
 export async function updateTaskGroup(id: string, groupId: string | null): Promise<void> {
@@ -861,6 +879,18 @@ export async function insertLearningLog(log: LearningLog): Promise<void> {
 }
 
 // ── Project Ideas Incubator ─────────────────────────────────────────────────
+
+export async function fetchLearningGoals(): Promise<LearningGoal[]> {
+  const db = await getDb();
+  return db.select<LearningGoal[]>('SELECT * FROM learning_goals ORDER BY created_at ASC').catch(() => []);
+}
+
+export async function upsertLearningGoal(goal: LearningGoal): Promise<void> {
+  const db = await getDb();
+  await db.execute(`INSERT INTO learning_goals (id,title,purpose,status,progress,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7)
+    ON CONFLICT(id) DO UPDATE SET title=excluded.title,purpose=excluded.purpose,status=excluded.status,progress=excluded.progress,updated_at=excluded.updated_at`,
+    [goal.id, goal.title, goal.purpose, goal.status, goal.progress, goal.created_at, goal.updated_at]);
+}
 
 export async function fetchProjectIdeas(workspaceId?: string): Promise<ProjectIdea[]> {
   try {
