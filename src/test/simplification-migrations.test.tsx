@@ -9,6 +9,7 @@ import migration6 from '../../src-tauri/src/migrations6.sql?raw';
 import migration7 from '../../src-tauri/src/migrations7.sql?raw';
 import migration8 from '../../src-tauri/src/migrations8.sql?raw';
 import migration9 from '../../src-tauri/src/migrations9.sql?raw';
+import migration10 from '../../src-tauri/src/migrations10.sql?raw';
 import { parseVault } from '../lib/vault';
 import { render } from '@testing-library/react';
 import { filterNoteDocs, renderNoteLine } from '../components/NotionNotesWorkspace';
@@ -69,7 +70,7 @@ describe('simplification migrations', () => {
 
   // This is only a static safety net; the Rust test below executes migrations against a real SQLite fixture.
   it('keeps legacy migration SQL additive and free of DROP or destructive DELETE statements', () => {
-    const migrations = [migration1, migration2, migration3, migration4, migration5, migration6, migration7, migration8, migration9].join('\\n');
+    const migrations = [migration1, migration2, migration3, migration4, migration5, migration6, migration7, migration8, migration9, migration10].join('\\n');
     expect(migrations).not.toMatch(/\\bDROP\\s+TABLE\\b/i);
     expect(migrations).not.toMatch(/\\bDELETE\\s+FROM\\s+(?!global_search)\\w+/i);
     expect(migrations).toMatch(/CREATE TABLE IF NOT EXISTS learning_goals/i);
@@ -78,6 +79,7 @@ describe('simplification migrations', () => {
         expect(migrations).toMatch(/CREATE TABLE IF NOT EXISTS standup_settings/i);
         expect(migrations).toMatch(/CREATE TABLE IF NOT EXISTS task_commits/i);
         expect(migrations).toMatch(/CREATE TABLE IF NOT EXISTS time_entries/i);
+                expect(migrations).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_task_number/i);
   });
 
   it('filters Notes by the #link tag', () => {
