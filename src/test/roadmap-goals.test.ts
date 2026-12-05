@@ -27,6 +27,7 @@ describe('roadmap learning goal projection', () => {
       purpose: roadmap.description,
       status: 'active',
       progress: 0,
+      progress_mode: 'manual',
       created_at: roadmap.created_at,
       updated_at: roadmap.updated_at,
     }]);

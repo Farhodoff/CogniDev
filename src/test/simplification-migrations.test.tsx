@@ -7,6 +7,7 @@ import migration4 from '../../src-tauri/src/migrations4.sql?raw';
 import migration5 from '../../src-tauri/src/migrations5.sql?raw';
 import migration6 from '../../src-tauri/src/migrations6.sql?raw';
 import migration7 from '../../src-tauri/src/migrations7.sql?raw';
+import migration8 from '../../src-tauri/src/migrations8.sql?raw';
 import { parseVault } from '../lib/vault';
 import { render } from '@testing-library/react';
 import { filterNoteDocs, renderNoteLine } from '../components/NotionNotesWorkspace';
@@ -40,6 +41,18 @@ const link: DevLinkItem = {
 };
 
 describe('simplification migrations', () => {
+  it('round-trips standup sessions and settings in the backup allowlist', () => {
+    const parsed = parseVault(JSON.stringify({
+      version: 2,
+      workspaces: [{ id: 'ws', name: 'Workspace', type: 'personal', created_at: '2026-01-01' }],
+      tasks: [{ id: 'task', workspace_id: 'ws', title: 'Task', status: 'active', priority: 'Normal', tags: [] }],
+      standupSessions: [{ id: 'session-1', kind: 'morning', date: '2026-01-01', status: 'saved', tasks_done: [], tasks_planned: ['task'], blockers: [], notes: 'draft', source: 'text', created_at: '2026-01-01' }],
+      standupSettings: { morning: { enabled: true, time: '10:00', weekdays: [1] }, midday: { enabled: false, time: '14:00', weekdays: [] }, evening: { enabled: true, time: '22:00', weekdays: [1] } },
+    }));
+    expect(parsed.standupSessions).toHaveLength(1);
+    expect(parsed.standupSettings?.morning.time).toBe('10:00');
+  });
+
   it('imports a v0.2.14-style backup aliases without secrets', () => {
     const parsed = parseVault(JSON.stringify(legacyBackup));
     expect(parsed.tasks).toHaveLength(1);
@@ -51,11 +64,13 @@ describe('simplification migrations', () => {
 
   // This is only a static safety net; the Rust test below executes migrations against a real SQLite fixture.
   it('keeps legacy migration SQL additive and free of DROP or destructive DELETE statements', () => {
-    const migrations = [migration1, migration2, migration3, migration4, migration5, migration6, migration7].join('\n');
+    const migrations = [migration1, migration2, migration3, migration4, migration5, migration6, migration7, migration8].join('\\n');
     expect(migrations).not.toMatch(/\\bDROP\\s+TABLE\\b/i);
     expect(migrations).not.toMatch(/\\bDELETE\\s+FROM\\s+(?!global_search)\\w+/i);
     expect(migrations).toMatch(/CREATE TABLE IF NOT EXISTS learning_goals/i);
     expect(migrations).toMatch(/ALTER TABLE tasks ADD COLUMN learning_goal_id/i);
+        expect(migrations).toMatch(/CREATE TABLE IF NOT EXISTS standup_sessions/i);
+        expect(migrations).toMatch(/CREATE TABLE IF NOT EXISTS standup_settings/i);
   });
 
   it('filters Notes by the #link tag', () => {
