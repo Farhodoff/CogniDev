@@ -1,6 +1,6 @@
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
-import type { Task, WeeklyCoachInsight, StandupSession } from './types';
+import type { Task, WeeklyCoachInsight, StandupSession, TaskCommit, TimeEntry } from './types';
 import { isBlocker } from './ai';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -13,6 +13,8 @@ export interface WeeklyReportExportOptions {
   includeAllTasks?: boolean;
   learningGoals?: Array<{ id: string; title: string; progress: number }>;
   standupSessions?: StandupSession[];
+  taskCommits?: TaskCommit[];
+  timeEntries?: TimeEntry[];
 }
 
 export interface WeeklyReportData {
@@ -34,6 +36,8 @@ export interface WeeklyReportData {
   recommendations: string[];
   learningGoalSummary: string[];
   standupSummary: string;
+  taskTimeSummary: string[];
+  commitCount: number;
 }
 
 /**
@@ -116,10 +120,18 @@ export function buildWeeklyReportData(
           "Keyingi hafta uchun prioritetlarni sprint boshida belgilab oling",
         ];
   const learningGoalSummary = (options.learningGoals ?? []).map((goal) => {
-    const linked = workingTasks.filter((task) => task.learning_goal_id === goal.id).length;
-    return `${goal.title}: ${goal.progress}% · ${linked} ta bog‘langan task`;
+    const linkedTasks = workingTasks.filter((task) => task.learning_goal_id === goal.id);
+    const linked = linkedTasks.length;
+    const seconds = (options.timeEntries ?? []).filter((entry) => entry.task_id && linkedTasks.some((task) => task.id === entry.task_id)).reduce((sum, entry) => sum + entry.duration_seconds, 0);
+    return `${goal.title}: ${goal.progress}% · ${linked} ta bog‘langan task · ${Math.round(seconds / 60)} min vaqt`;
   });
 
+  const taskTimeSummary = workingTasks.map((task) => {
+    const seconds = (options.timeEntries ?? []).filter((entry) => entry.task_id === task.id).reduce((sum, entry) => sum + entry.duration_seconds, 0);
+    const commits = (options.taskCommits ?? []).filter((link) => link.task_id === task.id).length;
+    return `${task.id} — ${task.title}: ${Math.round(seconds / 60)} min, ${commits} commit`;
+  });
+  const commitCount = (options.taskCommits ?? []).filter((link) => workingTasks.some((task) => task.id === link.task_id)).length;
   const standupSummary = `${options.standupSessions?.length ?? 0} ta standup saqlangan`;
 
   return {
@@ -141,6 +153,8 @@ export function buildWeeklyReportData(
     recommendations,
     learningGoalSummary,
     standupSummary,
+    taskTimeSummary,
+    commitCount,
   };
 }
 
@@ -187,6 +201,8 @@ export function generateWeeklyReportCsv(data: WeeklyReportData): string {
     rows.push([escapeCsvCell('LEARNING GOALS'), escapeCsvCell(data.learningGoalSummary.join('; '))].join(','));
   }
   rows.push([escapeCsvCell('STANDUP TARIXI'), escapeCsvCell(data.standupSummary)].join(','));
+  rows.push([escapeCsvCell('JAMI COMMITLAR'), escapeCsvCell(data.commitCount)].join(','));
+  rows.push([escapeCsvCell('VAZIFA / LOYIHA VAQT HISOBI'), escapeCsvCell(data.taskTimeSummary.join('; '))].join(','));
   rows.push('');
 
   // Section 4: Completed Tasks Table
@@ -338,7 +354,10 @@ export function generateWeeklyReportText(data: WeeklyReportData): string {
     data.learningGoalSummary.forEach((goal) => lines.push(`  • ${goal}`));
     lines.push('');
   }
-  lines.push(`Standup tarixi: ${data.standupSummary}`);
+  lines.push(`Standup: ${data.standupSummary}`);
+  lines.push(`Jami commitlar: ${data.commitCount}`);
+  lines.push('Vazifa bo‘yicha vaqt:');
+  lines.push(...(data.taskTimeSummary.length ? data.taskTimeSummary.map((item) => `- ${item}`) : ['- Vaqt yozuvlari yo‘q']));
   lines.push('');
 
   lines.push(subline);

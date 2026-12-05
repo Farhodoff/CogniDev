@@ -145,7 +145,8 @@ export async function commitGitChanges(message: string, repoPath?: string): Prom
  */
 export async function generateAiCommitMessage(
   gitInfo: GitRepoInfo,
-  preferredProvider?: CloudProviderId
+  preferredProvider?: CloudProviderId,
+  taskNumber?: number | null,
 ): Promise<string> {
   const fileList = gitInfo.files.map((f) => `${f.status} ${f.path}`).join('\n');
   const summary = gitInfo.diff_summary || 'O‘zgarishlar mavjud';
@@ -157,7 +158,8 @@ Qoidalar:
    Masalan: feat(projects): add live git branch inspector or fix(auth): resolve token refresh loop
 2. Qisqa va lo'nda bo'lsin.
 3. Agar o'zgarishlar bir nechta bo'lsa, pastidan 2-3 ta qisqa bullet point qo'shing.
-4. Hech qanday ortiqcha gap yozmang, faqat commit xabarining o'zini qaytaring.`;
+4. Hech qanday ortiqcha gap yozmang, faqat commit xabarining o'zini qaytaring.
+${taskNumber ? `5. Agar foydalanuvchi tanlagan bo‘lsa, xabar boshiga [#${taskNumber}] qo‘shishni taklif qiling, lekin majburlamang.` : ''}`;
 
   const prompt = `Joriy branch: ${gitInfo.branch}
 O'zgargan fayllar:

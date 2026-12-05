@@ -72,6 +72,11 @@ Ovoz bilan fikrlarni, rejalarni va kundalik hisobotlarni yozish. Barcha hisoblas
 * **Avtomatik qoralama**: kuzatiladigan Git repolaridagi joriy foydalanuvchi commitlari, vazifalar, blockerlar va faol Learning Goal'lar asosida deterministik matn tuziladi. Qoralama faqat **Saqlash** bosilganda saved bo'ladi.
 * **DailyChecklist** morning/evening standup ichida ham ko'rinadi va dashboard bilan bir xil manbadan foydalanadi; saqlangan sessiyada bajarilgan/jami va streak qisqacha yoziladi.
 * **AI Murabbiy ovozli savollari**: ovozli STT ishlamasa, matn bilan davom etish mumkin. "Silliqlash" bulutli AI'ga yuborishdan oldin commit xabarlari va task nomlari haqida bir martalik maxfiylik tasdig'ini so'raydi; mahalliy provider ishlatilsa, ma'lumot qurilmadan chiqmaydi.
+
+### 2.5. Vazifa ↔ Git commit bog'lanishi va vaqt hisobi
+Task raqamlari mavjud task ID'larini o'zgartirmasdan barqaror ravishda beriladi. Commit xabaridagi `#12`, `closes #12`, `fixes #12`, `refs #12` yoki `task-12` branch naqshi task bilan avtomatik bog'lanishi mumkin. Faqat lokal repodagi `git config user.email` bilan mos commitlar olinadi. `closes/fixes` taskni avtomatik yopmaydi — ilova avval **Yopilsinmi?** tasdig'ini ko'rsatadi.
+
+`⌘P` Pomodoro/Deep Work sessiyasini ixtiyoriy taskga bog'laydi. Sessiya tugaganda, to'xtatilganda yoki ilova yopiq paytda yakunlanganda local `time_entries` yozuvi saqlanadi; ochiq sessiya keyingi ishga tushishda tiklanadi. Qo'lda vaqt qo'shish mumkin. Bu funksiya faqat ilova ichidagi timer vaqtini hisoblaydi: ekran, boshqa ilovalar yoki foydalanuvchi faoliyati kuzatilmaydi.
 * **AI Meetings (Uchrashuvlar audio yozuvi & tahlili)**:
   * Uchrashuvlarni bevosita mikrofondan yozib olish yoki audio fayl (`.wav`, `.mp3`, `.m4a`) yuklash.
   * To'liq avtomatik transkript, asosiy konspekt va bajarilishi kerak bo'lgan vazifalar (Action Items) ekstraksiyasi.

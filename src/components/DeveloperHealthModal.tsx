@@ -31,7 +31,7 @@ interface DeveloperHealthModalProps {
 }
 
 export default function DeveloperHealthModal({ open, onClose }: DeveloperHealthModalProps) {
-  const { tasks, notes, userProfile, weeklyCoach, notesDocs, learningGoals, standupSessions, setHud } = useSynapse();
+  const { tasks, notes, userProfile, weeklyCoach, notesDocs, learningGoals, standupSessions, taskCommits, timeEntries, setHud } = useSynapse();
   const { totalDeepWorkMinutesToday, history: focusHistory } = useFocusStore();
 
   const [activeTab, setActiveTab] = useState<'matrix' | 'infographic' | 'tech'>('matrix');
@@ -45,6 +45,8 @@ export default function DeveloperHealthModal({ open, onClose }: DeveloperHealthM
         userName: userProfile?.full_name || 'Dasturchi',
         learningGoals,
         standupSessions,
+        taskCommits,
+        timeEntries,
       });
       const res = await exportWeeklyReportToFile(format, data);
       if (res.success) {

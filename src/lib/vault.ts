@@ -129,7 +129,7 @@ export async function pickVaultFileContents(): Promise<string | null> {
 const VAULT_FIELDS = [
   'version', 'appName', 'exportedAt', 'workspaces', 'tasks', 'resolutions', 'prompts',
   'retrospectives', 'meetings', 'notesDocs', 'scheduleBlocks', 'goals', 'habits',
-  'roadmaps', 'learningLogs', 'projectIdeas', 'scheduledReminders', 'standupSessions', 'standupSettings', 'learningGoals', 'teamGroups', 'userProfile',
+  'roadmaps', 'learningLogs', 'projectIdeas', 'scheduledReminders', 'standupSessions', 'standupSettings', 'learningGoals', 'taskCommits', 'timeEntries', 'teamGroups', 'userProfile',
 ] as const;
 const SECRET_FIELD = /(?:api.?key|token|secret|password|authorization|credential)/i;
 
@@ -178,6 +178,8 @@ export function parseVault(text: string): VaultDump {
     standupSessions: Array.isArray(raw.standupSessions) ? raw.standupSessions as VaultDump['standupSessions'] : [],
     standupSettings: raw.standupSettings as VaultDump['standupSettings'],
     learningGoals: Array.isArray(raw.learningGoals) ? raw.learningGoals as VaultDump['learningGoals'] : [],
+    taskCommits: Array.isArray(raw.taskCommits) ? raw.taskCommits as VaultDump['taskCommits'] : [],
+    timeEntries: Array.isArray(raw.timeEntries) ? raw.timeEntries as VaultDump['timeEntries'] : [],
     userProfile: raw.userProfile as VaultDump['userProfile'],
   };
 }
