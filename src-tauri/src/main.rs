@@ -3,7 +3,9 @@
 
 mod db;
 mod git;
+mod metrics;
 mod notifications;
+mod secrets;
 mod stt;
 mod system;
 mod tray;
@@ -28,6 +30,15 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
+            let metrics_token = secrets::metrics_token().map_err(std::io::Error::other)?;
+            let metrics_port = secrets::metrics_port().map_err(std::io::Error::other)?;
+            tauri::async_runtime::block_on(metrics::start(
+                app.handle().clone(),
+                metrics_token,
+                metrics_port,
+            ))
+            .map_err(std::io::Error::other)?;
+
             // Build initial tray menu
             let empty_focus: Vec<String> = Vec::new();
             if let Ok(menu) = tray::build_tray_menu(app.handle(), &empty_focus) {
@@ -141,6 +152,7 @@ fn main() {
             stt::open_mic_settings,
             stt::reset_mic_permission,
             stt::download_rubai_model,
+            stt::cancel_rubai_model_download,
             git::get_git_repo_info,
             git::git_commit_changes,
             git::git_init_repo,
@@ -150,7 +162,14 @@ fn main() {
             notifications::show_system_notification,
             notifications::schedule_system_notification,
             notifications::cancel_scheduled_notification,
-            tray::update_tray_focus
+            tray::update_tray_focus,
+            metrics::get_metrics_config,
+            metrics::regenerate_metrics_token,
+            metrics::set_metrics_port,
+            secrets::keychain_get,
+            secrets::keychain_set,
+            secrets::keychain_delete,
+            secrets::keychain_migrate
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

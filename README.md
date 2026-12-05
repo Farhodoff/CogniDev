@@ -176,6 +176,32 @@ Hayotingiz va ishingizni aniq chegaralarga ajrating:
 
 ---
 
+## 🔐 Local Metrics API
+
+CogniDev metrics serveri faqat `127.0.0.1` interfeysida ishlaydi va default `8787` portdan foydalanadi. Port va tokenni AI Providers/Settings oynasidagi **Local Metrics API** bo‘limidan ko‘rish yoki o‘zgartirish mumkin. Port o‘zgarishi ilova qayta ishga tushirilgandan keyin kuchga kiradi; port band bo‘lsa ilova aniq xato bilan ishga tushmaydi.
+
+Har bir so‘rov `Authorization: Bearer <token>` headerini talab qiladi. Endpointlar:
+
+- `GET /api/v1/metrics` — joriy metrics snapshot.
+- `PUT /api/v1/metrics/:id` — metrics yangilash.
+
+Misol:
+
+```bash
+TOKEN='Settings oynasidagi metrics token'
+curl -sS http://127.0.0.1:8787/api/v1/metrics \\
+  -H "Authorization: Bearer $TOKEN"
+
+curl -sS -X PUT http://127.0.0.1:8787/api/v1/metrics/demo \\
+  -H "Authorization: Bearer $TOKEN" \\
+  -H 'Content-Type: application/json' \\
+  --data '{"progressBar":{"percentage":42,"label":"Sprint"}}'
+```
+
+Noto‘g‘ri yoki yo‘q token `401`, noto‘g‘ri JSON/field type `400`, 1 MiB dan katta body `413`, rate limit oshsa `429` qaytaradi.
+
+---
+
 ## ⌨️ Asosiy Klaviatura Yorliqlari (Hotkeys)
 
 | Tugmalar | Vazifasi | Qayerda ishlaydi |

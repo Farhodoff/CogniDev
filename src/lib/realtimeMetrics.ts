@@ -155,6 +155,23 @@ export function getRealtimeMetricsSnapshot(): DashboardMetricsState {
   return { ...currentMetricsState };
 }
 
+/** Apply a metrics_update emitted by the native Rust metrics server. */
+export function applyExternalMetricsEvent(event: { id: string; timestamp: number; metrics?: DashboardMetricsState }): void {
+  if (!event.metrics) return;
+  currentMetricsState = { ...currentMetricsState, ...event.metrics, lastUpdatedId: event.id, lastUpdatedTimestamp: event.timestamp };
+  broadcastMetricsEvent({
+    type: 'metrics_update',
+    id: event.id,
+    timestamp: event.timestamp,
+    metrics: currentMetricsState,
+    diff: {
+      hasWeeklyOverview: Boolean(currentMetricsState.weeklyOverview),
+      hasCurrentFocus: Boolean(currentMetricsState.currentFocus),
+      hasProgressBar: Boolean(currentMetricsState.progressBar),
+    },
+  });
+}
+
 /**
  * Reset real-time metrics back to default/null
  */

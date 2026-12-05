@@ -9,6 +9,8 @@ import NotificationBanner from './components/NotificationBanner';
 import ContextSwitchBanner from './components/ContextSwitchBanner';
 import WorkspaceLoading from './components/WorkspaceLoading';
 import { useSynapse } from './lib/store';
+import { listen } from '@tauri-apps/api/event';
+import { applyExternalMetricsEvent } from './lib/realtimeMetrics';
 
 // Workspaces lazy loaded on demand for faster initial startup:
 const NotionNotesWorkspace = lazy(() => import('./components/NotionNotesWorkspace'));
@@ -59,6 +61,13 @@ export default function App() {
 
   useEffect(() => {
     init();
+    let unlisten: (() => void) | undefined;
+    listen<{ id: string; timestamp: number; metrics: unknown }>('metrics_update', (event) => {
+      const payload = event.payload;
+      if (payload && typeof payload.metrics === 'object' && payload.metrics !== null) {
+        applyExternalMetricsEvent(payload as Parameters<typeof applyExternalMetricsEvent>[0]);
+      }
+    }).then((cleanup) => { unlisten = cleanup; }).catch(() => {});
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -137,6 +146,7 @@ export default function App() {
     return () => {
       window.removeEventListener('keydown', onKey);
       cleanupQuickCapture();
+      unlisten?.();
     };
   }, [init, setTaskModal, setGitHubModal, setMainView, setQuickCaptureModal, openVoiceStandup, toggleAiDrawer]);
 

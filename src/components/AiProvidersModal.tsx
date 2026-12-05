@@ -1,17 +1,23 @@
 import { useState, useEffect } from 'react';
-import { Bot, Check, ChevronDown, ChevronUp, Loader2, X, HardDrive, RefreshCw } from 'lucide-react';
+import { Bot, Check, ChevronDown, ChevronUp, Loader2, X, HardDrive, RefreshCw, Activity as ActivityIcon } from 'lucide-react';
 import {
-  PROVIDERS, getProvider, setProvider, testProvider, getProviderOrder, moveProvider,
+  PROVIDERS, getProvider, getProviderKey, setProvider, testProvider, getProviderOrder, moveProvider,
   type CloudProviderId,
 } from '../lib/providers';
-import { getJevKey, setJevKey, testJev } from '../lib/jev';
+import { getJevKey, loadJevKey, setJevKey, testJev } from '../lib/jev';
 import { checkOllama } from '../lib/ai';
+import { invoke } from '@tauri-apps/api/core';
+import { isTauri } from '../lib/vault';
 
 export default function AiProvidersModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tick, setTick] = useState(0);
   const [testing, setTesting] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, { ok: boolean; detail: string }>>({});
   const [jevKey, setJevKeyState] = useState(getJevKey());
+  const [keysReady, setKeysReady] = useState(false);
+  const [metricsConfig, setMetricsConfig] = useState<{ host: string; port: number; token: string } | null>(null);
+  const [metricsPort, setMetricsPort] = useState('8787');
+  const [metricsMessage, setMetricsMessage] = useState<string | null>(null);
   const [ollamaStatus, setOllamaStatus] = useState<{ checked: boolean; online: boolean; models: string[]; host?: string }>({
     checked: false,
     online: false,
@@ -20,6 +26,12 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
 
   useEffect(() => {
     if (open) {
+      setKeysReady(false);
+      void Promise.all([
+        ...PROVIDERS.map(async (p) => { await getProviderKey(p.id); }),
+        loadJevKey().then((key) => setJevKeyState(key)),
+      ]).finally(() => setKeysReady(true));
+      if (isTauri) invoke<{ host: string; port: number; token: string }>('get_metrics_config').then((config) => { setMetricsConfig(config); setMetricsPort(String(config.port)); }).catch(() => {});
       checkOllama().then((res) => {
         setOllamaStatus({
           checked: true,
@@ -36,6 +48,24 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
 
   function refresh() {
     setTick((t) => t + 1);
+  }
+
+  async function regenerateMetricsToken() {
+    try {
+      const config = await invoke<{ host: string; port: number; token: string }>('regenerate_metrics_token');
+      setMetricsConfig(config);
+      setMetricsMessage('Token qayta yaratildi');
+    } catch (error) { setMetricsMessage(error instanceof Error ? error.message : 'Token qayta yaratilmagan'); }
+  }
+
+  async function saveMetricsPort() {
+    const port = Number(metricsPort);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) { setMetricsMessage('Port 1–65535 oralig‘ida bo‘lishi kerak'); return; }
+    try {
+      const config = await invoke<{ host: string; port: number; token: string }>('set_metrics_port', { port });
+      setMetricsConfig(config);
+      setMetricsMessage('Port saqlandi. Yangi port keyingi ishga tushirishda faol bo‘ladi.');
+    } catch (error) { setMetricsMessage(error instanceof Error ? error.message : 'Port saqlanmadi'); }
   }
 
   async function onTest(id: CloudProviderId) {
@@ -85,8 +115,16 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
         </div>
 
         <div className="max-h-[62vh] space-y-3 overflow-y-auto px-5 py-4">
+          {isTauri && metricsConfig && (
+            <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.04] p-3.5 space-y-2">
+              <div className="flex items-center gap-2"><ActivityIcon /><span className="text-[13px] font-bold text-zinc-100">Local Metrics API</span><span className="ml-auto font-mono text-[10px] text-emerald-300">127.0.0.1:{metricsConfig.port}</span></div>
+              <div className="flex gap-2"><input value={metricsPort} onChange={(e) => setMetricsPort(e.target.value)} className="w-24 rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 font-mono text-xs text-white" /><button onClick={saveMetricsPort} className="rounded-lg bg-cyan-600 px-2.5 py-1 text-xs text-white">Portni saqlash</button></div>
+              <div className="flex gap-2"><input readOnly value={metricsConfig.token} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 font-mono text-[10px] text-zinc-300" /><button onClick={regenerateMetricsToken} className="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-200">Qayta generatsiya</button></div>
+              {metricsMessage && <p className="text-[10px] text-cyan-300">{metricsMessage}</p>}
+            </div>
+          )}
           <p className="text-[12px] leading-relaxed text-zinc-500">
-            Yoqilgan provayderlar <span className="text-zinc-300">yuqoridan pastga</span> tartibda uriniladi → keyin lokal Ollama → oxirida oflayn shablon. ↑↓ bilan birinchi ishlaydigan AI'ni belgilang. Kalitlar faqat brauzer xotirasida (localStorage) saqlanadi.
+            Yoqilgan provayderlar <span className="text-zinc-300">yuqoridan pastga</span> tartibda uriniladi → keyin lokal Ollama → oxirida oflayn shablon. ↑↓ bilan birinchi ishlaydigan AI'ni belgilang. Kalitlar faqat xavfsiz keychain’da (brauzerda esa joriy sessiya xotirasida) saqlanadi.
           </p>
 
           {getProviderOrder().map((id, idx, arr) => {
@@ -150,7 +188,7 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
                 <div className="mt-2 flex items-center gap-2">
                   <button
                     onClick={() => onTest(p.id)}
-                    disabled={testing !== null}
+                    disabled={testing !== null || !keysReady}
                     className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[12px] font-medium text-zinc-200 hover:bg-white/10 disabled:opacity-50 transition"
                   >
                     {testing === p.id ? <Loader2 size={12} className="animate-spin" /> : null} Tekshirish
