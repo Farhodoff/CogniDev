@@ -21,7 +21,7 @@ import {
 import { useSynapse } from '../lib/store';
 import type { Task } from '../lib/types';
 import { callAi } from '../lib/ai';
-import { fetchUserPrsAndIssues, getStoredGitHubToken, type GitHubPrOrIssue } from '../lib/github';
+import { fetchUserPrsAndIssues, loadStoredGitHubToken, type GitHubPrOrIssue } from '../lib/github';
 import { parseNaturalTimeToIso } from '../lib/notifications';
 
 interface InboxNotification {
@@ -74,7 +74,7 @@ export default function InboxWorkspace() {
   const loadGitHubItems = async () => {
     setGithubLoading(true);
     try {
-      const token = getStoredGitHubToken();
+      const token = await loadStoredGitHubToken();
       const username = userProfile?.full_name || null;
       const items = await fetchUserPrsAndIssues(token, username);
       setGithubItems(items);

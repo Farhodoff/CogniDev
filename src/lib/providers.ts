@@ -1,8 +1,10 @@
 /**
  * Unified cloud-AI layer: DeepSeek, Gemini, Claude, Llama (Meta).
- * Keys live in localStorage only — never in SQLite, never logged.
+ * Keys live behind the native keychain (or an in-memory browser session cache), never in localStorage.
  * Chain: enabled cloud provider → local Ollama → offline template.
  */
+
+import { keychainDelete, keychainGet, keychainSet, migrateLegacySecrets } from './vault';
 
 export type CloudProviderId = 'deepseek' | 'gemini' | 'claude' | 'openai' | 'groq' | 'openrouter' | 'llama' | 'muse';
 export type AiSource = 'ollama' | 'fallback' | CloudProviderId;
@@ -28,18 +30,27 @@ export const PROVIDERS: ProviderDef[] = [
 
 export interface ProviderState {
   enabled: boolean;
+  /** Present only for the current process/session; never serialized. */
   apiKey: string;
   model: string;
+  hasKey?: boolean;
 }
 
-type StoredProviders = Partial<Record<CloudProviderId, ProviderState>>;
+type StoredProviders = Partial<Record<CloudProviderId, { enabled?: boolean; model?: string; hasKey?: boolean }>>;
 
 const LS_KEY = 'cognidev.ai.providers.v1';
+const secretCache = new Map<CloudProviderId, string>();
+void migrateLegacySecrets();
 
 function loadAll(): StoredProviders {
   try {
     const raw = localStorage.getItem(LS_KEY);
-    if (raw) return JSON.parse(raw) as StoredProviders;
+    if (raw) {
+      const parsed = JSON.parse(raw) as StoredProviders;
+      // Ignore legacy apiKey fields even if migration has not completed yet.
+      for (const state of Object.values(parsed)) if (state && 'apiKey' in state) delete (state as Record<string, unknown>).apiKey;
+      return parsed;
+    }
   } catch {
     /* ignore */
   }
@@ -57,17 +68,28 @@ function saveAll(s: StoredProviders) {
 export function getProvider(id: CloudProviderId): ProviderState {
   const def = PROVIDERS.find((p) => p.id === id)!;
   const s = loadAll()[id];
-  return {
-    enabled: s?.enabled ?? false,
-    apiKey: s?.apiKey ?? '',
-    model: s?.model || def.modelDefault,
-  };
+  const apiKey = secretCache.get(id) ?? '';
+  return { enabled: s?.enabled ?? false, apiKey, hasKey: s?.hasKey ?? Boolean(apiKey), model: s?.model || def.modelDefault };
+}
+
+export async function getProviderKey(id: CloudProviderId): Promise<string> {
+  const cached = secretCache.get(id);
+  if (cached) return cached;
+  const key = (await keychainGet(`provider:${id}`))?.trim() ?? '';
+  if (key) secretCache.set(id, key);
+  return key;
 }
 
 export function setProvider(id: CloudProviderId, patch: Partial<ProviderState>) {
   const all = loadAll();
   const cur = getProvider(id);
-  all[id] = { ...cur, ...patch };
+  const { apiKey, ...metadataPatch } = patch;
+  all[id] = { enabled: cur.enabled, model: cur.model, hasKey: cur.hasKey, ...metadataPatch };
+  if (apiKey !== undefined) {
+    const value = apiKey.trim();
+    if (value) { secretCache.set(id, value); all[id]!.hasKey = true; void keychainSet(`provider:${id}`, value); }
+    else { secretCache.delete(id); all[id]!.hasKey = false; void keychainDelete(`provider:${id}`); }
+  }
   saveAll(all);
 }
 
@@ -75,7 +97,7 @@ export function enabledProviders(): CloudProviderId[] {
   const order = getProviderOrder();
   return order.filter((id) => {
     const s = getProvider(id);
-    return s.enabled && s.apiKey.trim().length > 0;
+    return s.enabled && (s.hasKey === true || s.apiKey.trim().length > 0);
   });
 }
 
@@ -83,7 +105,7 @@ export function enabledProviders(): CloudProviderId[] {
 export function firstEnabledProvider(): ProviderDef | null {
   for (const id of getProviderOrder()) {
     const s = getProvider(id);
-    if (s.enabled && s.apiKey.trim().length > 0) {
+    if (s.enabled && (s.hasKey === true || s.apiKey.trim().length > 0)) {
       return PROVIDERS.find((p) => p.id === id) ?? null;
     }
   }
@@ -200,10 +222,10 @@ async function chatGemini(prompt: string, system: string, key: string, model: st
       const { ctrl, done } = await withTimeout(45000);
       const text = system ? `${system}\n\n${prompt}` : prompt;
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(key)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({ contents: [{ parts: [{ text }] }] }),
           signal: ctrl.signal,
         },
@@ -417,16 +439,17 @@ async function chatOpenRouter(prompt: string, system: string, key: string, model
 /** Try a single specified cloud provider. Returns null if key missing or failed. */
 export async function trySingleProvider(id: CloudProviderId, prompt: string, system = ''): Promise<ProviderHit | null> {
   const s = getProvider(id);
-  if (!s.apiKey.trim()) return null;
+  const apiKey = await getProviderKey(id);
+  if (!apiKey) return null;
   let text: string | null = null;
-  if (id === 'gemini') text = await chatGemini(prompt, system, s.apiKey.trim(), s.model.trim());
-  else if (id === 'claude') text = await chatClaude(prompt, system, s.apiKey.trim(), s.model.trim());
-  else if (id === 'openai') text = await chatOpenAI(prompt, system, s.apiKey.trim(), s.model.trim());
-  else if (id === 'deepseek') text = await chatDeepSeek(prompt, system, s.apiKey.trim(), s.model.trim());
-  else if (id === 'groq') text = await chatGroq(prompt, system, s.apiKey.trim(), s.model.trim());
-  else if (id === 'openrouter') text = await chatOpenRouter(prompt, system, s.apiKey.trim(), s.model.trim());
-  else if (id === 'llama') text = await chatLlama(prompt, system, s.apiKey.trim(), s.model.trim());
-  else if (id === 'muse') text = await chatMuse(prompt, system, s.apiKey.trim(), s.model.trim());
+  if (id === 'gemini') text = await chatGemini(prompt, system, apiKey, s.model.trim());
+  else if (id === 'claude') text = await chatClaude(prompt, system, apiKey, s.model.trim());
+  else if (id === 'openai') text = await chatOpenAI(prompt, system, apiKey, s.model.trim());
+  else if (id === 'deepseek') text = await chatDeepSeek(prompt, system, apiKey, s.model.trim());
+  else if (id === 'groq') text = await chatGroq(prompt, system, apiKey, s.model.trim());
+  else if (id === 'openrouter') text = await chatOpenRouter(prompt, system, apiKey, s.model.trim());
+  else if (id === 'llama') text = await chatLlama(prompt, system, apiKey, s.model.trim());
+  else if (id === 'muse') text = await chatMuse(prompt, system, apiKey, s.model.trim());
   if (text) return { text, source: id, model: s.model.trim() };
   return null;
 }
@@ -444,10 +467,10 @@ async function testGeminiDirect(key: string, model: string): Promise<{ ok: boole
   try {
     const { ctrl, done } = await withTimeout(15000);
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({ contents: [{ parts: [{ text: 'ok' }] }] }),
         signal: ctrl.signal,
       },
@@ -511,7 +534,7 @@ async function testDeepSeekDirect(key: string, model: string): Promise<{ ok: boo
 /** Quick connectivity check for the Test button. */
 export async function testProvider(id: CloudProviderId): Promise<{ ok: boolean; detail: string }> {
   const s = getProvider(id);
-  const key = s.apiKey.trim();
+  const key = await getProviderKey(id);
   const model = s.model.trim();
   if (!key) return { ok: false, detail: 'API kalit kiritilmagan' };
 
@@ -574,9 +597,12 @@ export async function transcribeAudioCloud(
   const groq = getProvider('groq');
   const gemini = getProvider('gemini');
   const openai = getProvider('openai');
+  const [groqKey, geminiKey, openaiKey] = await Promise.all([
+    getProviderKey('groq'), getProviderKey('gemini'), getProviderKey('openai'),
+  ]);
 
   // 1. Try Groq Whisper (lightning-fast, supports Uzbek, Russian, English)
-  if (groq.enabled && groq.apiKey.trim()) {
+  if (groq.enabled && groqKey) {
     try {
       const { ctrl, done } = await withTimeout(30000);
       const fd = new FormData();
@@ -588,7 +614,7 @@ export async function transcribeAudioCloud(
       }
       const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${groq.apiKey.trim()}` },
+        headers: { Authorization: `Bearer ${groqKey}` },
         body: fd,
         signal: ctrl.signal,
       });
@@ -605,7 +631,7 @@ export async function transcribeAudioCloud(
   }
 
   // 2. Try Gemini 2.5 / 1.5 Flash Multimodal Audio
-  if (gemini.enabled && gemini.apiKey.trim()) {
+  if (gemini.enabled && geminiKey) {
     try {
       const { ctrl, done } = await withTimeout(35000);
       const b64 = uint8ArrayToBase64(wav);
@@ -613,10 +639,10 @@ export async function transcribeAudioCloud(
       const prompt =
         'Transcribe this audio clip accurately and verbatim in its original spoken language (primarily Uzbek, Russian, or English). Return ONLY the transcribed text, without any introductory or conversational text.';
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(gemini.apiKey.trim())}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
           body: JSON.stringify({
             contents: [
               {
@@ -650,7 +676,7 @@ export async function transcribeAudioCloud(
   }
 
   // 3. Try OpenAI whisper-1
-  if (openai.enabled && openai.apiKey.trim()) {
+  if (openai.enabled && openaiKey) {
     try {
       const { ctrl, done } = await withTimeout(30000);
       const fd = new FormData();
@@ -662,7 +688,7 @@ export async function transcribeAudioCloud(
       }
       const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${openai.apiKey.trim()}` },
+        headers: { Authorization: `Bearer ${openaiKey}` },
         body: fd,
         signal: ctrl.signal,
       });

@@ -1,4 +1,4 @@
-import { isTauri } from './platform';
+import { isTauri, keychainDelete, keychainGet, keychainSet, migrateLegacySecrets } from './vault';
 import { callAi } from './ai';
 import type { CloudProviderId } from './providers';
 
@@ -82,32 +82,26 @@ export interface GitHubAiReport {
   analyzed_commits_count: number;
 }
 
-const STORAGE_KEY_TOKEN = 'cognidev_gh_token';
-const STORAGE_KEY_USERNAME = 'cognidev_gh_username';
 
-export function getStoredGitHubToken(): string | null {
-  try {
-    return localStorage.getItem(STORAGE_KEY_TOKEN) || null;
-  } catch {
-    return null;
-  }
+const STORAGE_KEY_USERNAME = 'cognidev_gh_username';
+let githubTokenSession = '';
+void migrateLegacySecrets();
+
+/** Sync compatibility accessor; persistent token loading is explicit and async. */
+export function getStoredGitHubToken(): string | null { return githubTokenSession || null; }
+export async function loadStoredGitHubToken(): Promise<string | null> {
+  if (!githubTokenSession) githubTokenSession = (await keychainGet('github'))?.trim() ?? '';
+  return githubTokenSession || null;
 }
 
 export function setStoredGitHubToken(token: string | null, username?: string | null) {
+  githubTokenSession = token?.trim() || '';
+  void (githubTokenSession ? keychainSet('github', githubTokenSession) : keychainDelete('github'));
   try {
-    if (token) {
-      localStorage.setItem(STORAGE_KEY_TOKEN, token.trim());
-    } else {
-      localStorage.removeItem(STORAGE_KEY_TOKEN);
-    }
-    if (username) {
-      localStorage.setItem(STORAGE_KEY_USERNAME, username.trim());
-    } else if (username === null) {
-      localStorage.removeItem(STORAGE_KEY_USERNAME);
-    }
-  } catch (err) {
-    console.warn('LocalStorage error setting GH token:', err);
-  }
+    // Username is metadata, not a credential, and remains safe to persist.
+    if (username) localStorage.setItem(STORAGE_KEY_USERNAME, username.trim());
+    else if (username === null) localStorage.removeItem(STORAGE_KEY_USERNAME);
+  } catch (err) { console.warn('LocalStorage error setting GH metadata:', err); }
 }
 
 /**

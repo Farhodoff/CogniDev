@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { transcribeAudioCloud } from '../lib/providers';
+import { setProvider, transcribeAudioCloud } from '../lib/providers';
 import { downloadRubaiModel, transcribeAudioDetailed } from '../lib/stt';
 import * as vault from '../lib/vault';
 
@@ -16,16 +16,7 @@ describe('🎙️ STT & Cloud AI Audio Fallback Tests', () => {
   });
 
   it('transcribeAudioCloud uses Groq Whisper when Groq is enabled', async () => {
-    localStorage.setItem(
-      'cognidev.ai.providers.v1',
-      JSON.stringify({
-        groq: {
-          enabled: true,
-          apiKey: 'gsk_mock_groq_key',
-          model: 'llama-3.3-70b-versatile',
-        },
-      })
-    );
+    setProvider('groq', { enabled: true, apiKey: 'gsk_mock_groq_key', model: 'llama-3.3-70b-versatile' });
 
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -44,16 +35,7 @@ describe('🎙️ STT & Cloud AI Audio Fallback Tests', () => {
   });
 
   it('transcribeAudioCloud uses Gemini Audio when Gemini is enabled', async () => {
-    localStorage.setItem(
-      'cognidev.ai.providers.v1',
-      JSON.stringify({
-        gemini: {
-          enabled: true,
-          apiKey: 'AIzaMockKey',
-          model: 'gemini-2.5-flash',
-        },
-      })
-    );
+    setProvider('gemini', { enabled: true, apiKey: 'AIzaMockKey', model: 'gemini-2.5-flash' });
 
     const mockFetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -80,16 +62,7 @@ describe('🎙️ STT & Cloud AI Audio Fallback Tests', () => {
   });
 
   it('transcribeAudioDetailed falls back to cloud AI when local whisper is absent', async () => {
-    localStorage.setItem(
-      'cognidev.ai.providers.v1',
-      JSON.stringify({
-        groq: {
-          enabled: true,
-          apiKey: 'gsk_mock_groq_key',
-          model: 'llama-3.3-70b-versatile',
-        },
-      })
-    );
+    setProvider('groq', { enabled: true, apiKey: 'gsk_mock_groq_key', model: 'llama-3.3-70b-versatile' });
 
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,

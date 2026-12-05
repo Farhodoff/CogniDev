@@ -5,24 +5,23 @@
  * Docs: https://docs.typesafe.ai · Key: https://console.typesafe.ai/keys
  */
 import type { Task } from './types';
+import { keychainDelete, keychainGet, keychainSet, migrateLegacySecrets } from './vault';
 
 const JEV_URL = 'https://api.typesafe.ai/v1/systemone';
-const LS_KEY = 'cognidev.ai.jev.v1';
 
-export function getJevKey(): string {
-  try {
-    return localStorage.getItem(LS_KEY) ?? '';
-  } catch {
-    return '';
-  }
+let jevSessionKey = '';
+void migrateLegacySecrets();
+
+/** Synchronous compatibility accessor: only exposes the current in-memory session value. */
+export function getJevKey(): string { return jevSessionKey; }
+export async function loadJevKey(): Promise<string> {
+  if (jevSessionKey) return jevSessionKey;
+  jevSessionKey = (await keychainGet('jev'))?.trim() ?? '';
+  return jevSessionKey;
 }
-
 export function setJevKey(key: string) {
-  try {
-    localStorage.setItem(LS_KEY, key);
-  } catch {
-    /* ignore */
-  }
+  jevSessionKey = key.trim();
+  void (jevSessionKey ? keychainSet('jev', jevSessionKey) : keychainDelete('jev'));
 }
 
 export type JevQuestionType = 'noul' | 'choice' | 'score';
@@ -55,7 +54,7 @@ export async function jevDecide(
   apiKey?: string,
   model = 'jev-latest',
 ): Promise<Record<string, JevAnswer>> {
-  const key = (apiKey ?? getJevKey()).trim();
+  const key = (apiKey ?? await loadJevKey()).trim();
   if (!key) throw new Error('Jev API kaliti kiritilmagan');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 30000);
@@ -128,7 +127,7 @@ export async function jevTriageOne(t: Task, apiKey: string): Promise<JevTriageIt
 
 /** Triage open tasks with limited concurrency. Throws on failure (caller falls back). */
 export async function jevTriage(tasks: Task[], apiKey?: string): Promise<JevTriageItem[]> {
-  const key = (apiKey ?? getJevKey()).trim();
+  const key = (apiKey ?? await loadJevKey()).trim();
   if (!key) throw new Error('Jev API kaliti kiritilmagan');
   const open = tasks.filter((t) => t.status !== 'completed').slice(0, 12);
   const out: JevTriageItem[] = [];
@@ -152,7 +151,7 @@ export function triageToMarkdown(items: JevTriageItem[]): string {
 }
 
 export async function testJev(): Promise<{ ok: boolean; detail: string }> {
-  const key = getJevKey().trim();
+  const key = (await loadJevKey()).trim();
   if (!key) return { ok: false, detail: 'API kalit kiritilmagan' };
   try {
     const a = await jevDecide('DEV-1: test task [status=active, priority=Normal]', {

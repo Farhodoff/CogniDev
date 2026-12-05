@@ -27,7 +27,7 @@ import GithubIcon from './GithubIcon';
 import { useSynapse } from '../lib/store';
 import {
   detectGhCliAuth,
-  getStoredGitHubToken,
+  loadStoredGitHubToken,
   setStoredGitHubToken,
   fetchGitHubUser,
   fetchUserRepos,
@@ -140,7 +140,7 @@ export default function GitHubSyncModal({ open, onClose, initialRepoUrl }: GitHu
       setAuthError(null);
 
       // 1. Check if user already explicitly saved a token in LocalStorage
-      const savedToken = getStoredGitHubToken();
+      const savedToken = await loadStoredGitHubToken();
       if (savedToken) {
         try {
           setAuthLoading(true);
