@@ -1,6 +1,7 @@
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import type { VaultDump } from './db';
+import { normalizeLegacyVaultDump } from './simplificationMigrations';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -150,29 +151,30 @@ export function serializeVault(dump: VaultDump): string {
 }
 
 export function parseVault(text: string): VaultDump {
-  const d = JSON.parse(text) as VaultDump;
-  if (!d || (!Array.isArray(d.tasks) && !Array.isArray(d.workspaces))) {
+  const raw = JSON.parse(text) as Record<string, unknown>;
+  const arrays = normalizeLegacyVaultDump(raw);
+  if (!raw || (!arrays.tasks.length && !arrays.workspaces.length)) {
     throw new Error('Not a valid CogniDev backup file (missing workspaces/tasks).');
   }
   return {
-    version: d.version ?? 2,
-    appName: d.appName ?? 'CogniDev',
-    exportedAt: typeof d.exportedAt === 'string' ? d.exportedAt : new Date().toISOString(),
-    workspaces: Array.isArray(d.workspaces) ? d.workspaces : [],
-    tasks: Array.isArray(d.tasks) ? d.tasks : [],
-    resolutions: Array.isArray(d.resolutions) ? d.resolutions : [],
-    prompts: Array.isArray(d.prompts) ? d.prompts : [],
-    retrospectives: Array.isArray(d.retrospectives) ? d.retrospectives : [],
-    meetings: Array.isArray(d.meetings) ? d.meetings : [],
-    notesDocs: Array.isArray(d.notesDocs) ? d.notesDocs : [],
-    scheduleBlocks: Array.isArray(d.scheduleBlocks) ? d.scheduleBlocks : [],
-    goals: Array.isArray(d.goals) ? d.goals : [],
-    habits: Array.isArray(d.habits) ? d.habits : [],
-    roadmaps: Array.isArray(d.roadmaps) ? d.roadmaps : [],
-    learningLogs: Array.isArray(d.learningLogs) ? d.learningLogs : [],
-    projectIdeas: Array.isArray(d.projectIdeas) ? d.projectIdeas : [],
-    scheduledReminders: Array.isArray(d.scheduledReminders) ? d.scheduledReminders : [],
-    teamGroups: Array.isArray(d.teamGroups) ? d.teamGroups : [],
-    userProfile: d.userProfile,
+    version: typeof raw.version === 'number' ? (raw.version as 1 | 2) : 2,
+    appName: typeof raw.appName === 'string' ? raw.appName : 'CogniDev',
+    exportedAt: typeof raw.exportedAt === 'string' ? raw.exportedAt : new Date().toISOString(),
+    workspaces: arrays.workspaces as VaultDump['workspaces'],
+    tasks: arrays.tasks as VaultDump['tasks'],
+    resolutions: arrays.resolutions as VaultDump['resolutions'],
+    prompts: arrays.prompts as VaultDump['prompts'],
+    retrospectives: arrays.retrospectives as VaultDump['retrospectives'],
+    meetings: arrays.meetings as NonNullable<VaultDump['meetings']>,
+    notesDocs: arrays.notesDocs as NonNullable<VaultDump['notesDocs']>,
+    scheduleBlocks: arrays.scheduleBlocks as NonNullable<VaultDump['scheduleBlocks']>,
+    goals: arrays.goals as NonNullable<VaultDump['goals']>,
+    habits: arrays.habits as NonNullable<VaultDump['habits']>,
+    roadmaps: arrays.roadmaps as NonNullable<VaultDump['roadmaps']>,
+    learningLogs: arrays.learningLogs as NonNullable<VaultDump['learningLogs']>,
+    projectIdeas: arrays.projectIdeas as NonNullable<VaultDump['projectIdeas']>,
+    scheduledReminders: arrays.scheduledReminders as NonNullable<VaultDump['scheduledReminders']>,
+    teamGroups: arrays.teamGroups as NonNullable<VaultDump['teamGroups']>,
+    userProfile: raw.userProfile as VaultDump['userProfile'],
   };
 }

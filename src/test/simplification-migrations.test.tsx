@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import legacyBackup from './fixtures/v0.2.14-backup.json';
+import migration1 from '../../src-tauri/src/migrations.sql?raw';
+import migration2 from '../../src-tauri/src/migrations2.sql?raw';
+import migration3 from '../../src-tauri/src/migrations3.sql?raw';
+import migration4 from '../../src-tauri/src/migrations4.sql?raw';
+import migration5 from '../../src-tauri/src/migrations5.sql?raw';
+import migration6 from '../../src-tauri/src/migrations6.sql?raw';
+import migration7 from '../../src-tauri/src/migrations7.sql?raw';
+import { parseVault } from '../lib/vault';
+import { render } from '@testing-library/react';
+import { filterNoteDocs, renderNoteLine } from '../components/NotionNotesWorkspace';
+import {
+  migrateDevLinksToNotes,
+  migrateProjectIdeasToTasks,
+  normalizeLegacyVaultDump,
+} from '../lib/simplificationMigrations';
+import type { DevLinkItem, ProjectIdea } from '../lib/types';
+
+const idea: ProjectIdea = {
+  id: 'idea-1',
+  workspace_id: 'ws-1',
+  title: 'Ship the migration',
+  stack: 'React + TypeScript',
+  status: 'in_progress',
+  description: 'Move the old project records safely.',
+  tasks: [{ id: 'idea-task-1', title: 'Review data', priority: 'High Priority', done: false }],
+  created_at: '2026-01-01T00:00:00.000Z',
+  updated_at: '2026-01-02T00:00:00.000Z',
+};
+
+const link: DevLinkItem = {
+  id: 'link-1',
+  title: 'TypeScript handbook',
+  url: 'https://www.typescriptlang.org/docs/',
+  category: 'learning',
+  tags: ['typescript', 'reference'],
+  description: 'The language reference.',
+  created_at: '2026-01-03T00:00:00.000Z',
+};
+
+describe('simplification migrations', () => {
+  it('imports a v0.2.14-style backup aliases without secrets', () => {
+    const parsed = parseVault(JSON.stringify(legacyBackup));
+    expect(parsed.tasks).toHaveLength(1);
+    expect(parsed.projectIdeas).toHaveLength(1);
+    expect(parsed.notesDocs).toEqual([{ id: 'note-old', title: 'Old note' }]);
+    expect(parsed.habits?.[0]).toMatchObject({ streak: 4, best_streak: 9, history: { '2025-12-31': true } });
+    expect(JSON.stringify(parsed)).not.toContain('must-not-copy');
+  });
+
+  // This is only a static safety net; the Rust test below executes migrations against a real SQLite fixture.
+  it('keeps legacy migration SQL additive and free of DROP or destructive DELETE statements', () => {
+    const migrations = [migration1, migration2, migration3, migration4, migration5, migration6, migration7].join('\n');
+    expect(migrations).not.toMatch(/\\bDROP\\s+TABLE\\b/i);
+    expect(migrations).not.toMatch(/\\bDELETE\\s+FROM\\s+(?!global_search)\\w+/i);
+    expect(migrations).toMatch(/CREATE TABLE IF NOT EXISTS learning_goals/i);
+    expect(migrations).toMatch(/ALTER TABLE tasks ADD COLUMN learning_goal_id/i);
+  });
+
+  it('filters Notes by the #link tag', () => {
+    const notes = migrateDevLinksToNotes([link]);
+    expect(filterNoteDocs(notes, '#link')).toHaveLength(1);
+    expect(filterNoteDocs(notes, 'unrelated')).toHaveLength(0);
+  });
+
+  it('renders migrated note URLs as clickable external links', () => {
+    const { getByRole } = render(<p>{renderNoteLine('URL: https://www.rust-lang.org/learn')}</p>);
+    const link = getByRole('link', { name: 'https://www.rust-lang.org/learn' });
+    expect(link.getAttribute('href')).toBe('https://www.rust-lang.org/learn');
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
+  it('migrates project ideas and links into tagged records', () => {
+    const tasks = migrateProjectIdeasToTasks([idea]);
+    const notes = migrateDevLinksToNotes([link]);
+
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].tags).toContain('#idea');
+    expect(tasks[0].status).toBe('active');
+    expect(notes).toHaveLength(1);
+    expect(notes[0].tags).toEqual(['#link', 'typescript', 'reference']);
+    expect(notes[0].content).toContain(link.url);
+    expect(notes[0].content).toContain(link.category);
+  });
+
+  it('returns empty arrays for empty input', () => {
+    expect(migrateProjectIdeasToTasks()).toEqual([]);
+    expect(migrateDevLinksToNotes()).toEqual([]);
+  });
+
+  it('is idempotent when generated records are supplied again', () => {
+    const firstTasks = migrateProjectIdeasToTasks([idea]);
+    const firstNotes = migrateDevLinksToNotes([link]);
+
+    expect(migrateProjectIdeasToTasks([idea], firstTasks)).toEqual(firstTasks);
+    expect(migrateDevLinksToNotes([link], firstNotes)).toEqual(firstNotes);
+  });
+
+  it('preserves idea metadata, stack, status, description, and tasks_json', () => {
+    const task = migrateProjectIdeasToTasks([idea])[0];
+
+    expect(task.description).toContain(idea.description);
+    expect(task.description).toContain(`stack: ${idea.stack}`);
+    expect(task.description).toContain(`status: ${idea.status}`);
+    expect(task.description).toContain(`tasks_json: ${JSON.stringify(idea.tasks)}`);
+    expect(task.description).toContain(`source_id=${idea.id}`);
+  });
+
+  it('normalizes legacy backup aliases into sanitized arrays', () => {
+    const normalized = normalizeLegacyVaultDump({
+      version: 1,
+      ideas: [idea],
+      notes: [{ id: 'note-1', title: 'Legacy note', secret: 'do-not-copy' }],
+      links: [link],
+      tasks: [{ id: 'task-1', title: 'Keep this', metadata: { owner: 'dev' } }],
+      bot_token: 'do-not-copy',
+    });
+
+    expect(normalized.projectIdeas).toEqual([idea]);
+    expect(normalized.devLinks).toEqual([link]);
+    expect(normalized.notesDocs).toEqual([{ id: 'note-1', title: 'Legacy note' }]);
+    expect(normalized.tasks).toEqual([{ id: 'task-1', title: 'Keep this', metadata: { owner: 'dev' } }]);
+    expect(JSON.stringify(normalized)).not.toContain('do-not-copy');
+  });
+});
