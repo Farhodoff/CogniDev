@@ -62,6 +62,12 @@ pub fn get_migrations() -> Vec<Migration> {
             sql: include_str!("./migrations10.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 11,
+            description: "add read-only external issue links and accounts",
+            sql: include_str!("./migrations11.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -72,7 +78,7 @@ mod tests {
     #[test]
     fn test_migrations_count_and_order() {
         let migrations = get_migrations();
-        assert_eq!(migrations.len(), 10);
+        assert_eq!(migrations.len(), 11);
         for (idx, m) in migrations.iter().enumerate() {
             assert_eq!(m.version as usize, idx + 1);
             assert!(!m.sql.trim().is_empty());
@@ -251,5 +257,14 @@ mod tests {
             |row| row.get(0),
         ).unwrap();
         assert!(unique_task_number_index);
+        let external_links_exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'external_links')",
+            [], |row| row.get(0),
+        ).unwrap();
+        let external_accounts_exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'external_accounts')",
+            [], |row| row.get(0),
+        ).unwrap();
+        assert!(external_links_exists && external_accounts_exists);
     }
 }
