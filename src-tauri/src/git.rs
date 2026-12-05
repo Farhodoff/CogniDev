@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 pub struct GitCommitItem {
     pub hash: String,
     pub author: String,
+    pub author_email: String,
     pub time_ago: String,
     pub message: String,
 }
@@ -20,6 +21,7 @@ pub struct GitRepoInfo {
     pub repo_root: String,
     pub branch: String,
     pub remote_url: String,
+    pub user_email: String,
     pub modified_count: usize,
     pub untracked_count: usize,
     pub staged_count: usize,
@@ -91,6 +93,7 @@ pub fn get_git_repo_info(repo_path: Option<String>) -> Result<GitRepoInfo, Strin
 
     let remote_url =
         run_git_cmd(&toplevel, &["remote", "get-url", "origin"]).unwrap_or_else(|_| "".to_string());
+    let user_email = run_git_cmd(&toplevel, &["config", "user.email"]).unwrap_or_default();
 
     let status_raw = run_git_cmd(&toplevel, &["status", "--porcelain"]).unwrap_or_default();
 
@@ -120,19 +123,20 @@ pub fn get_git_repo_info(repo_path: Option<String>) -> Result<GitRepoInfo, Strin
 
     let log_raw = run_git_cmd(
         &toplevel,
-        &["log", "-n", "8", "--pretty=format:%h|%an|%ar|%s"],
+        &["log", "-n", "8", "--pretty=format:%h|%an|%ae|%ar|%s"],
     )
     .unwrap_or_default();
 
     let mut recent_commits = Vec::new();
     for line in log_raw.lines() {
         let parts: Vec<&str> = line.split('|').collect();
-        if parts.len() >= 4 {
+        if parts.len() >= 5 {
             recent_commits.push(GitCommitItem {
                 hash: parts[0].to_string(),
                 author: parts[1].to_string(),
-                time_ago: parts[2].to_string(),
-                message: parts[3..].join("|"),
+                author_email: parts[2].to_string(),
+                time_ago: parts[3].to_string(),
+                message: parts[4..].join("|"),
             });
         }
     }
@@ -153,6 +157,7 @@ pub fn get_git_repo_info(repo_path: Option<String>) -> Result<GitRepoInfo, Strin
         repo_root: toplevel,
         branch,
         remote_url,
+        user_email,
         modified_count,
         untracked_count,
         staged_count,

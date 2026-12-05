@@ -6,6 +6,7 @@ import type { Task } from './types';
 export interface GitCommitItem {
   hash: string;
   author: string;
+  author_email?: string;
   time_ago: string;
   message: string;
 }
@@ -20,6 +21,7 @@ export interface GitRepoInfo {
   repo_root: string;
   branch: string;
   remote_url: string;
+  user_email?: string;
   modified_count: usizeNumber;
   untracked_count: usizeNumber;
   staged_count: usizeNumber;
@@ -65,6 +67,7 @@ export async function fetchGitRepoInfo(repoPath?: string): Promise<GitRepoInfo> 
     repo_root: '/Users/developer/project',
     branch: 'main',
     remote_url: 'https://github.com/developer/project.git',
+    user_email: 'developer@example.local',
     modified_count: 2,
     untracked_count: 1,
     staged_count: 0,
