@@ -15,6 +15,7 @@ import type {
   RoadmapMilestone,
   RoadmapTopic,
   LearningLog,
+  LearningGoal,
   ProjectIdea,
   ScheduleBlock,
   AiDrawerMessage,
@@ -70,6 +71,7 @@ import {
   uid,
   updateTaskMeta,
   updateTaskTags,
+  updateTaskLearningGoal,
   upsertResolution,
   fetchGroups,
   insertGroup,
@@ -83,6 +85,8 @@ import {
   deleteRoadmapFromDb,
   fetchLearningLogs,
   insertLearningLog,
+  fetchLearningGoals,
+  upsertLearningGoal,
   fetchProjectIdeas,
   upsertProjectIdea,
   deleteProjectIdeaFromDb,
@@ -107,6 +111,8 @@ import { deleteMeetingAudio } from './audioDb';
 import { parseRoadmapMarkdown } from './roadmapParser';
 import { analyzeBlockers, generateStandup, generateWeeklyCoachReview, callAi, type ParsedAiIngestion } from './ai';
 import { isTauri } from './vault';
+import { migrateProjectIdeasToTasks, migrateDevLinksToNotes, type MigratedTask } from './simplificationMigrations';
+import { ensureRoadmapLearningGoals } from './roadmapGoals';
 import type { AiSource, CloudProviderId } from './providers';
 import {
   playNotificationSound,
@@ -177,6 +183,31 @@ export function normalizeTag(raw: string): string | null {
 }
 
 /** Parse free-form input ("bugfix, #arch ui") into unique normalized tags (max 8). */
+async function runSimplificationMigrations(): Promise<boolean> {
+  const marker = 'cognidev.simplification.v1.completed';
+  try { if (localStorage.getItem(marker) === 'true') return false; } catch {}
+  const ideas = loadStoredProjectIdeas();
+  const links = (() => { try { const raw = localStorage.getItem('cognidev_dev_links'); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed as DevLinkItem[] : []; } catch { return []; } })();
+  const existingTasks = loadStoredTasks();
+  const migratedTasks = migrateProjectIdeasToTasks(ideas, existingTasks);
+  const newTasks = migratedTasks.filter((task) => task.id.startsWith('cognidev-migration:idea:')) as MigratedTask[];
+  if (migratedTasks.length > existingTasks.length) {
+    saveStoredTasks(migratedTasks);
+    for (const task of newTasks) {
+      if (isTauri) { await insertTask(task).catch(() => {}); await upsertResolution(task.id, task.description, '[]').catch(() => {}); }
+    }
+  }
+  const existingNotes = loadStoredNotesDocs();
+  const migratedNotes = migrateDevLinksToNotes(links, existingNotes);
+  const notesChanged = migratedNotes.length > existingNotes.length;
+  if (notesChanged) {
+    saveStoredNotesDocs(migratedNotes);
+    if (isTauri) for (const note of migratedNotes.filter((item) => item.id.startsWith('cognidev-migration:link:'))) await upsertNote(note).catch(() => {});
+  }
+  try { localStorage.setItem(marker, 'true'); } catch {}
+  return newTasks.length > 0 || notesChanged;
+}
+
 export function parseTagsInput(input: string): string[] {
   const out: string[] = [];
   for (const part of input.split(/[,;\n]+/)) {
@@ -393,7 +424,11 @@ interface SynapseState {
   updateNoteDoc: (id: string, patch: Partial<NoteDoc>) => Promise<void>;
   deleteNoteDoc: (id: string) => Promise<void>;
 
-  // Roadmaps & Learning
+  // Lightweight Learning Goals; legacy roadmaps/logs remain readable
+  learningGoals: LearningGoal[];
+  createLearningGoal: (title: string, purpose: string, id?: string) => Promise<string>;
+  updateLearningGoal: (id: string, patch: Partial<Pick<LearningGoal, 'title' | 'purpose' | 'status' | 'progress'>>) => Promise<void>;
+  // Legacy Roadmaps & Learning logs
   roadmaps: RoadmapItem[];
   selectedRoadmapId: string | null;
   selectRoadmap: (id: string | null) => void;
@@ -583,6 +618,7 @@ interface SynapseState {
   updateTaskStatus: (id: string, status: Task['status']) => void;
   updateTaskPriority: (id: string, priority: Task['priority']) => void;
   updateTaskTitle: (id: string, title: string) => void;
+  setTaskLearningGoal: (id: string, goalId: string | null) => Promise<void>;
   createWorkspace: (name: string, type: 'personal' | 'team') => Promise<void>;
   addPrompt: (p: PromptEntry) => void;
   triggerStandup: () => Promise<void>;
@@ -855,7 +891,28 @@ export const useSynapse = create<SynapseState>((set, get) => ({
     get().setHud("Qayd o'chirildi");
   },
 
-  // Roadmaps initial
+  learningGoals: (() => {
+    try { const raw = localStorage.getItem('cognidev_learning_goals_v1'); const parsed = raw ? JSON.parse(raw) : []; if (Array.isArray(parsed)) return parsed; } catch {}
+    return [];
+  })(),
+  createLearningGoal: async (title, purpose, requestedId) => {
+    const now = new Date().toISOString();
+    const goal: LearningGoal = { id: requestedId ?? uid('goal'), title, purpose, status: 'active', progress: 0, created_at: now, updated_at: now };
+    const goals = [...get().learningGoals, goal];
+    localStorage.setItem('cognidev_learning_goals_v1', JSON.stringify(goals));
+    set({ learningGoals: goals });
+    if (get().dbMode === 'sqlite') await upsertLearningGoal(goal).catch(() => {});
+    return goal.id;
+  },
+  updateLearningGoal: async (id, patch) => {
+    const goals = get().learningGoals.map((goal) => goal.id === id ? { ...goal, ...patch, updated_at: new Date().toISOString() } : goal);
+    localStorage.setItem('cognidev_learning_goals_v1', JSON.stringify(goals));
+    set({ learningGoals: goals });
+    const target = goals.find((goal) => goal.id === id);
+    if (target && get().dbMode === 'sqlite') await upsertLearningGoal(target).catch(() => {});
+  },
+
+  // Legacy roadmaps remain stored and readable; the main UI uses Learning Goals.
   roadmaps: loadStoredRoadmaps(),
   selectedRoadmapId: loadStoredRoadmaps()[0]?.id ?? null,
   selectRoadmap: (id) => set({ selectedRoadmapId: id }),
@@ -2460,7 +2517,9 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
   init: async () => {
     ensureSchedulerStarted(get, set);
     if (!isTauri) {
+      const migrated = await runSimplificationMigrations();
       set({ ready: true, dbMode: 'memory' });
+      if (migrated) set({ hudMessage: 'Ideas, Links va Habits endi Inbox, Notes va Dashboard ichida. Ma’lumotlaringiz saqlangan.' });
       return;
     }
     try {
@@ -2468,6 +2527,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       await Promise.race([
         (async () => {
           await migrate().catch((e) => console.warn('SQLite migration warning:', e));
+          const migrated = await runSimplificationMigrations();
+          if (migrated) set({ hudMessage: 'Ideas, Links va Habits endi Inbox, Notes va Dashboard ichida. Ma’lumotlaringiz saqlangan.' });
           await purgeMockDataIfPresent().catch(() => {});
           await ensureDefaultWorkspace().catch(() => {});
           await get().refresh().catch(() => {});
@@ -2495,6 +2556,7 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       rawNotes,
       rawRoadmaps,
       rawLogs,
+      rawLearningGoals,
       rawIdeas,
       rawReminders,
       rawMeetings,
@@ -2511,6 +2573,7 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       fetchNotes(get().activeWorkspaceId).catch(() => []),
       fetchRoadmaps().catch(() => []),
       fetchLearningLogs().catch(() => []),
+      fetchLearningGoals().catch(() => []),
       fetchProjectIdeas(get().activeWorkspaceId).catch(() => []),
       fetchReminders().catch(() => []),
       fetchMeetings().catch(() => []),
@@ -2615,6 +2678,17 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       saveStoredProjectIdeas(projectIdeas);
     }
 
+    // Ideas stored in the legacy table are promoted into Inbox tasks after SQLite refresh.
+    const migratedIdeaTasks = migrateProjectIdeasToTasks(projectIdeas, tasks);
+    if (migratedIdeaTasks.length > tasks.length) {
+      tasks = migratedIdeaTasks;
+      for (const task of migratedIdeaTasks.filter((item) => item.id.startsWith('cognidev-migration:idea:'))) {
+        await insertTask(task).catch(() => {});
+        await upsertResolution(task.id, task.description, '[]').catch(() => {});
+      }
+      saveStoredTasks(tasks);
+    }
+
     // Meetings: if SQLite has meetings, use them; if empty but in memory/localStorage, save them to SQLite
     let meetings = rawMeetings;
     if (meetings.length === 0 && get().meetings.length > 0) {
@@ -2641,6 +2715,14 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       } catch {}
     }
 
+    let learningGoals = rawLearningGoals.length ? rawLearningGoals : get().learningGoals;
+    const goalsBeforeRoadmapProjection = learningGoals;
+    learningGoals = ensureRoadmapLearningGoals(roadmaps, learningGoals);
+    if (learningGoals.length !== goalsBeforeRoadmapProjection.length) {
+      localStorage.setItem('cognidev_learning_goals_v1', JSON.stringify(learningGoals));
+      for (const goal of learningGoals.slice(goalsBeforeRoadmapProjection.length)) upsertLearningGoal(goal).catch(() => {});
+    }
+
     set({
       workspaces: ws.length ? ws : [DEFAULT_PERSONAL_WORKSPACE],
       activeWorkspaceId: activeWs.id,
@@ -2653,6 +2735,7 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       roadmaps,
       selectedRoadmapId: get().selectedRoadmapId ?? roadmaps[0]?.id ?? null,
       learningLogs: rawLogs,
+      learningGoals,
       projectIdeas,
       selectedIdeaId: get().selectedIdeaId ?? projectIdeas[0]?.id ?? null,
       reminders: rawReminders.length ? rawReminders : get().reminders,
@@ -3110,6 +3193,13 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
     if (newSelected) {
       await get().selectTask(newSelected);
     }
+  },
+
+  setTaskLearningGoal: async (id, goalId) => {
+    const tasks = get().tasks.map((task) => task.id === id ? { ...task, learning_goal_id: goalId, updated_at: new Date().toISOString() } : task);
+    saveStoredTasks(tasks);
+    set({ tasks });
+    if (get().dbMode === 'sqlite') await updateTaskLearningGoal(id, goalId).catch(() => {});
   },
 
   updateTaskStatus: (id, status) => {
