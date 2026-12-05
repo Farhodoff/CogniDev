@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Cpu, Check, Copy, GitBranch, RefreshCw, Send } from 'lucide-react';
 import { useSynapse } from '../lib/store';
+import { callAi } from '../lib/ai';
 import { SOURCE_LABELS } from '../lib/providers';
 import { MiniMarkdown } from './WorkspaceEditor';
+import DailyChecklist from './DailyChecklist';
 
 export default function StandupModal() {
   const {
@@ -13,13 +15,43 @@ export default function StandupModal() {
     generateGitStandup,
     dispatchDailyReportToTelegramAction,
     setTelegramModal,
+    setStandup,
+    saveStandupSession,
+    createDeterministicStandupDraft,
+    tasks,
+    habits,
   } = useSynapse();
   const [copied, setCopied] = useState(false);
+  const [draftText, setDraftText] = useState(standup ?? '');
   const [loadingGit, setLoadingGit] = useState(false);
   const [sendingTelegram, setSendingTelegram] = useState(false);
   const [telegramStatus, setTelegramStatus] = useState<string | null>(null);
+  // The editor must follow the persisted legacy standup when an external routine updates it.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => setDraftText(standup ?? ''), [standup]);
 
   if (!showStandupModal || !standup) return null;
+
+  const smoothDraft = async () => {
+    if (!window.confirm('Silliqlash uchun draftdagi commit xabarlari va task nomlari AI provayderiga yuborilishi mumkin. Davom etilsinmi?')) return;
+    try {
+      const result = await callAi(draftText, 'Standup matnini qisqa, aniq o‘zbekcha formatda silliqlang. Faktlarni o‘zgartirmang.', undefined);
+      setDraftText(result.text);
+      setStandup(result.text, result.source);
+    } catch { /* deterministic draft remains available */ }
+  };
+
+  const saveDraft = async () => {
+    const content = draftText.trim();
+    if (!content) return;
+    setStandup(content, 'fallback');
+    const today = new Date().toISOString().slice(0, 10);
+    const done = tasks.filter((task) => task.status === 'completed').map((task) => task.id);
+    const planned = tasks.filter((task) => task.status === 'active' || task.status === 'in_review').map((task) => task.id);
+    const blockers = tasks.filter((task) => task.status === 'blocker' || task.priority === 'P0 Blocker').map((task) => task.id);
+    const checklistDone = habits.filter((habit) => habit.history?.[today]).length;
+    await saveStandupSession({ id: `standup-${today}-${Date.now()}`, kind: 'custom', date: today, status: 'saved', tasks_done: done, tasks_planned: planned, blockers, notes: content, source: 'text', checklist_done: checklistDone, checklist_total: habits.length, checklist_streak: Math.max(0, ...habits.map((habit) => habit.streak || 0)), created_at: new Date().toISOString() });
+  };
 
   function copyMarkdown() {
     navigator.clipboard?.writeText(standup ?? '').catch(() => {});
@@ -99,8 +131,10 @@ export default function StandupModal() {
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto px-5 py-4 scrollbar-thin">
-          <MiniMarkdown source={standup} />
+        <div className="max-h-[60vh] overflow-y-auto space-y-3 px-5 py-4 scrollbar-thin">
+          <textarea value={draftText} onChange={(e) => setDraftText(e.target.value)} className="min-h-[240px] w-full rounded-xl border border-white/10 bg-black/20 p-3 text-[13px] leading-relaxed text-zinc-200 outline-none focus:border-violet-400/50" aria-label="Standup qoralamasi" />
+          <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3"><DailyChecklist /></div>
+          <details><summary className="cursor-pointer text-[11px] text-zinc-500">Preview</summary><MiniMarkdown source={draftText} /></details>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] px-5 py-3 bg-black/20">
@@ -115,6 +149,9 @@ export default function StandupModal() {
           </button>
 
           <div className="flex items-center gap-2">
+            <button onClick={() => { void createDeterministicStandupDraft(); }} className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[12px] text-emerald-300">Qoralama yaratish</button>
+            <button onClick={() => { void smoothDraft(); }} className="rounded-lg border border-purple-500/30 px-3 py-1.5 text-[12px] text-purple-300">Silliqlash</button>
+            <button onClick={() => { void saveDraft(); }} className="rounded-lg bg-violet-600 px-3 py-1.5 text-[12px] font-semibold text-white">Saqlash</button>
             <button
               onClick={handleSendToTelegram}
               disabled={sendingTelegram}

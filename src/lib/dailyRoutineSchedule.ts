@@ -1,7 +1,7 @@
 import { playNotificationSound, sendDesktopNotification, speakVoiceReminder } from './notifications';
 import { sendTelegramMessage } from './telegramBot';
 import { generateDailyMissedTasksReport } from './dailyReport';
-import type { Task, RoadmapItem, ScheduleBlock, TelegramBotConfig, FlashcardItem, DailyRoutineStage } from './types';
+import type { Task, RoadmapItem, ScheduleBlock, TelegramBotConfig, FlashcardItem, DailyRoutineStage, StandupSettings } from './types';
 import { getDueFlashcards } from './spacedRepetition';
 
 export type { DailyRoutineStage };
@@ -61,6 +61,8 @@ export interface RoutineContext {
   userName?: string;
   onAlertBanner?: (title: string, description: string, stage: DailyRoutineStage) => void;
   onSetHud?: (msg: string) => void;
+  onAutoDraft?: (stage: DailyRoutineStage, content: string) => void;
+  standupSettings?: StandupSettings;
 }
 
 /**
@@ -79,7 +81,9 @@ export async function executeDailyRoutineStage(
     userName = 'Muhandis',
     onAlertBanner,
     onSetHud,
+    onAutoDraft,
   } = ctx;
+  const stageTime = stage === 'morning_10' ? (ctx.standupSettings?.morning.time ?? '10:00') : stage === 'midday_14' ? (ctx.standupSettings?.midday.time ?? '14:00') : (ctx.standupSettings?.evening.time ?? '22:00');
 
   const todayStr = new Date().toISOString().split('T')[0];
   const routineStatus = getDailyRoutineStatus(todayStr);
@@ -94,7 +98,7 @@ export async function executeDailyRoutineStage(
   let voiceText = '';
 
   if (stage === 'morning_10') {
-    title = '🌅 10:00 — Ertalabki Start va Bugungi Maqsadlar';
+    title = `🌅 ${stageTime} — Ertalabki Start va Bugungi Maqsadlar`;
     const goalCount = todayFocusTasks.length;
     const taskNames = todayFocusTasks.slice(0, 3).map((t) => t.title.replace(/^\[.*?\]\s*/, '')).join(', ');
 
@@ -147,6 +151,8 @@ export async function executeDailyRoutineStage(
     }
   }
 
+  onAutoDraft?.(stage, `${title}\n\n${body}`);
+
   // 1. Audio chime
   if (soundEnabled) {
     playNotificationSound();
@@ -198,6 +204,23 @@ export async function executeDailyRoutineStage(
  */
 export function checkAndTriggerDailyRoutines(ctx: RoutineContext): void {
   const now = new Date();
+  const settings = ctx.standupSettings;
+  if (settings) {
+    const weekday = now.getDay() === 0 ? 7 : now.getDay();
+    const stages: Array<[DailyRoutineStage, keyof StandupSettings]> = [['morning_10', 'morning'], ['midday_14', 'midday'], ['evening_22', 'evening']];
+    const status = getDailyRoutineStatus(now.toISOString().split('T')[0]);
+    for (const [stage, key] of stages) {
+      const entry = settings[key];
+      const [hour, minute] = entry.time.split(':').map(Number);
+      const alreadyDone = status[stage];
+      const snoozed = entry.snooze_until ? new Date(entry.snooze_until) > now : false;
+      if (entry.enabled && entry.weekdays.includes(weekday) && !alreadyDone && !snoozed && now.getHours() === hour && now.getMinutes() <= minute + 5 && now.getMinutes() >= minute) {
+        executeDailyRoutineStage(stage, ctx, false).catch(() => {});
+        return;
+      }
+    }
+    return;
+  }
   const hours = now.getHours();
   const minutes = now.getMinutes();
   const todayStr = now.toISOString().split('T')[0];

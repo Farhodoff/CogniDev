@@ -51,6 +51,7 @@ export default function VoiceStandupModal({
     setMainView,
     setHud,
     userProfile,
+    standupSettings,
   } = useSynapse();
 
   const isOpen = propOpen ?? (activeVoiceStandup?.open || false);
@@ -75,8 +76,8 @@ export default function VoiceStandupModal({
   // Config based on routine stage
   const stageConfigMap: Record<DailyRoutineStage, StageConfigItem> = {
     morning_10: {
-      time: '10:00',
-      badge: '🌅 10:00 Ertalabki Ovozli Standup',
+      time: standupSettings.morning.time,
+      badge: `🌅 ${standupSettings.morning.time} Ertalabki Ovozli Standup`,
       title: 'Ertalabki Rejalar & Joriy Fokus',
       question: `Xayrli tong, ${userName}! Bugun qanday asosiy vazifalar ustida ishlaysiz? Ovoz bilan ayting, men ularni to‘g‘ridan-to‘g‘ri Joriy Fokusga kiritaman.`,
       themeGrad: 'from-amber-500/20 via-orange-500/10 to-transparent',
@@ -92,10 +93,10 @@ export default function VoiceStandupModal({
       resultTitle: 'Joriy Fokusga Kiritilgan Vazifalar',
     },
     midday_14: {
-      time: '14:00',
-      badge: '⏱ 14:00 Oraliq Nazorat',
+      time: standupSettings.midday.time,
+      badge: `⏱ ${standupSettings.midday.time} Oraliq Nazorat`,
       title: 'Kunning 2-yarmi & To‘siqlar Nazorati',
-      question: `Soat 14:00 bo‘ldi, ${userName}. Oraliq nazorat vaqti! Bugungi qaysi vazifalar yakunlandi va qanday to‘siqlarga duch keldingiz?`,
+      question: `Soat ${standupSettings.midday.time} bo‘ldi, ${userName}. Oraliq nazorat vaqti! Bugungi qaysi vazifalar yakunlandi va qanday to‘siqlarga duch keldingiz?`,
       themeGrad: 'from-sky-500/20 via-blue-500/10 to-transparent',
       accentColor: 'text-sky-400',
       accentBorder: 'border-sky-500/40',
@@ -108,10 +109,10 @@ export default function VoiceStandupModal({
       resultTitle: 'Oraliq Status & Fokus Yangilanishi',
     },
     evening_22: {
-      time: '22:00',
-      badge: '🌙 22:00 Kechki Ovozli Retrospektiv',
+      time: standupSettings.evening.time,
+      badge: `🌙 ${standupSettings.evening.time} Kechki Ovozli Retrospektiv`,
       title: 'Kun Yakuni & Kechikish Sabablari Auditi',
-      question: `Kechki soat 22:00, ${userName}. Bugungi rejalashtirilgan vazifalarga nima uchun ulgurmadingiz? Qanday to‘siq yoki sabablar bo‘ldi? Ovoz bilan aytsangiz, AI buni Daily Log va Retro sahifasiga saqlaydi.`,
+      question: `Kechki soat ${standupSettings.evening.time}, ${userName}. Bugungi rejalashtirilgan vazifalarga nima uchun ulgurmadingiz? Qanday to‘siq yoki sabablar bo‘ldi? Ovoz bilan aytsangiz, AI buni Daily Log va Retro sahifasiga saqlaydi.`,
       themeGrad: 'from-purple-500/20 via-indigo-500/10 to-transparent',
       accentColor: 'text-purple-400',
       accentBorder: 'border-purple-500/40',

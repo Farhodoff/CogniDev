@@ -9,6 +9,9 @@ import { checkOllama } from '../lib/ai';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from '../lib/vault';
 import { isTeamCockpitEnabled, setTeamCockpitEnabled } from '../lib/featureFlags';
+import { useSynapse } from '../lib/store';
+import type { StandupKind, StandupScheduleEntry } from '../lib/types';
+type StandupScheduleKind = Exclude<StandupKind, 'custom'>;
 
 export default function AiProvidersModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tick, setTick] = useState(0);
@@ -20,6 +23,8 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
   const [metricsPort, setMetricsPort] = useState('8787');
   const [metricsMessage, setMetricsMessage] = useState<string | null>(null);
   const [teamCockpitEnabled, setTeamCockpitEnabledState] = useState(isTeamCockpitEnabled());
+  const { standupSettings, updateStandupSettings } = useSynapse();
+  const [standupDraft, setStandupDraft] = useState(standupSettings);
   const [ollamaStatus, setOllamaStatus] = useState<{ checked: boolean; online: boolean; models: string[]; host?: string }>({
     checked: false,
     online: false,
@@ -50,6 +55,12 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
 
   function refresh() {
     setTick((t) => t + 1);
+  }
+
+  function updateStandupEntry(kind: StandupScheduleKind, patch: Partial<StandupScheduleEntry>) {
+    const next = { ...standupDraft, [kind]: { ...standupDraft[kind], ...patch } };
+    setStandupDraft(next);
+    updateStandupSettings(next).catch(() => {});
   }
 
   async function regenerateMetricsToken() {
@@ -117,6 +128,18 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
         </div>
 
         <div className="max-h-[62vh] space-y-3 overflow-y-auto px-5 py-4">
+          <div className="rounded-xl border border-sky-500/20 bg-sky-500/[0.04] p-3.5 space-y-3">
+            <div><span className="text-[13px] font-bold text-zinc-100">Standup</span><p className="mt-1 text-[11px] text-zinc-500">Jadval, hafta kunlari va snooze. Default: 10:00 / 14:00 / 22:00.</p></div>
+            {(['morning', 'midday', 'evening'] as StandupScheduleKind[]).map((kind) => {
+              const entry = standupDraft[kind];
+              const label = kind === 'morning' ? 'Ertalab' : kind === 'midday' ? 'Oraliq' : 'Kechki';
+              return <div key={kind} className="rounded-lg border border-white/10 bg-black/20 p-2 space-y-2">
+                <div className="flex items-center gap-2"><button type="button" onClick={() => updateStandupEntry(kind, { enabled: !entry.enabled })} className={`rounded-full px-2 py-0.5 text-[10px] ${entry.enabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-500'}`}>{entry.enabled ? 'Yoqilgan' : 'O‘chiq'}</button><span className="text-xs text-zinc-200">{label}</span><input type="time" value={entry.time} onChange={(e) => updateStandupEntry(kind, { time: e.target.value })} className="ml-auto rounded border border-white/10 bg-black/40 px-1.5 py-1 text-xs text-white" /></div>
+                <div className="flex flex-wrap gap-1">{[1,2,3,4,5,6,7].map((day) => <button key={day} type="button" onClick={() => updateStandupEntry(kind, { weekdays: entry.weekdays.includes(day) ? entry.weekdays.filter((item) => item !== day) : [...entry.weekdays, day].sort() })} className={`rounded px-1.5 py-0.5 text-[10px] ${entry.weekdays.includes(day) ? 'bg-sky-500/20 text-sky-200' : 'bg-white/5 text-zinc-600'}`}>{day}</button>)}</div>
+                <div className="flex gap-2"><button type="button" onClick={() => updateStandupEntry(kind, { snooze_until: new Date(Date.now() + 30 * 60 * 1000).toISOString() })} className="rounded border border-white/10 px-2 py-1 text-[10px] text-zinc-300">30 daqiqa snooze</button><button type="button" onClick={() => updateStandupEntry(kind, { snooze_until: null })} className="rounded border border-white/10 px-2 py-1 text-[10px] text-zinc-500">Snooze tozalash</button></div>
+              </div>;
+            })}
+          </div>
           <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.04] p-3.5">
             <div className="flex items-center justify-between"><span className="text-[13px] font-bold text-zinc-100">Experimental</span><button type="button" onClick={() => { const next = !teamCockpitEnabled; setTeamCockpitEnabledState(next); setTeamCockpitEnabled(next); }} className={`rounded-full px-2 py-0.5 text-[10px] ${teamCockpitEnabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-400'}`}>{teamCockpitEnabled ? 'Yoqilgan' : 'O‘chiq'}</button></div>
             <p className="mt-1 text-[11px] text-zinc-500">Team Cockpit — sinxronizatsiya (sync) tayyor bo‘lguncha ishlamaydi.</p>
