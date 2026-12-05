@@ -36,6 +36,32 @@ export interface StandupSettings {
   evening: StandupScheduleEntry;
 }
 
+export type TaskCommitLinkSource = 'auto' | 'manual';
+export interface TaskCommit {
+  id: string;
+  task_id: string;
+  repo_path: string;
+  commit_hash: string;
+  message: string;
+  author_email: string;
+  committed_at: string;
+  link_source: TaskCommitLinkSource;
+  created_at: string;
+}
+
+export type TimeEntrySource = 'pomodoro' | 'manual';
+export interface TimeEntry {
+  id: string;
+  task_id?: string | null;
+  project_id?: string | null;
+  started_at: string;
+  ended_at?: string | null;
+  duration_seconds: number;
+  source: TimeEntrySource;
+  note: string;
+  created_at: string;
+}
+
 export interface Workspace {
   id: string;
   name: string;
@@ -68,6 +94,8 @@ export interface TeamGroup {
 
 export interface Task {
   id: string;
+  /** Stable short number for human-facing commit references; legacy IDs remain unchanged. */
+  task_number?: number | null;
   workspace_id: string;
   group_id?: string | null;
   learning_goal_id?: string | null;

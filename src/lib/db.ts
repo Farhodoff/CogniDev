@@ -13,6 +13,8 @@ import type {
   LearningGoal,
   StandupSession,
   StandupSettings,
+  TaskCommit,
+  TimeEntry,
   ProjectIdea,
   ScheduledReminder,
   MeetingItem,
@@ -110,6 +112,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     assignee_avatar2 TEXT,
     tags TEXT DEFAULT '[]',
     learning_goal_id TEXT,
+    task_number INTEGER,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY(workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
@@ -194,6 +197,29 @@ CREATE TABLE IF NOT EXISTS standup_sessions (
     checklist_total INTEGER,
     checklist_streak INTEGER,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS task_commits (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    repo_path TEXT NOT NULL,
+    commit_hash TEXT NOT NULL,
+    message TEXT NOT NULL,
+    author_email TEXT NOT NULL,
+    committed_at TEXT NOT NULL,
+    link_source TEXT NOT NULL DEFAULT 'auto',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(task_id, commit_hash)
+);
+CREATE TABLE IF NOT EXISTS time_entries (
+    id TEXT PRIMARY KEY,
+    task_id TEXT,
+    project_id TEXT,
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    duration_seconds INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS standup_settings (
     id INTEGER PRIMARY KEY CHECK(id = 1),
@@ -570,6 +596,8 @@ export interface VaultDump {
   standupSessions?: StandupSession[];
   standupSettings?: StandupSettings;
   learningGoals?: LearningGoal[];
+  taskCommits?: TaskCommit[];
+  timeEntries?: TimeEntry[];
   teamGroups?: TeamGroup[];
   userProfile?: UserProfile;
 }
@@ -591,6 +619,8 @@ export async function dumpDatabase(): Promise<VaultDump> {
     scheduleBlocks,
     standupSessions,
     learningGoals,
+    taskCommits,
+    timeEntries,
   ] = await Promise.all([
     db.select<Workspace[]>('SELECT * FROM workspaces').catch(() => []),
     db.select<Task[]>('SELECT * FROM tasks').catch(() => []),
@@ -606,6 +636,8 @@ export async function dumpDatabase(): Promise<VaultDump> {
     fetchScheduleBlocks().catch(() => []),
     fetchStandupSessions().catch(() => []),
     fetchLearningGoals().catch(() => []),
+    fetchTaskCommits().catch(() => []),
+    fetchTimeEntries().catch(() => []),
   ]);
 
   return {
@@ -626,6 +658,8 @@ export async function dumpDatabase(): Promise<VaultDump> {
     scheduledReminders,
     standupSessions,
     learningGoals,
+    taskCommits,
+    timeEntries,
   };
 }
 
@@ -678,6 +712,8 @@ export async function restoreDatabase(d: VaultDump): Promise<void> {
     for (const session of d.standupSessions) await upsertStandupSession(session);
   }
   if (d.standupSettings) await upsertStandupSettings(d.standupSettings);
+  for (const link of d.taskCommits ?? []) await upsertTaskCommit(link);
+  for (const entry of d.timeEntries ?? []) await upsertTimeEntry(entry);
 }
 
 export async function upsertResolution(taskId: string, markdown: string, checklistJson: string): Promise<void> {
@@ -941,6 +977,37 @@ export async function upsertLearningGoal(goal: LearningGoal): Promise<void> {
   await db.execute(`INSERT INTO learning_goals (id,title,purpose,status,progress,progress_mode,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
     ON CONFLICT(id) DO UPDATE SET title=excluded.title,purpose=excluded.purpose,status=excluded.status,progress=excluded.progress,progress_mode=excluded.progress_mode,updated_at=excluded.updated_at`,
     [goal.id, goal.title, goal.purpose, goal.status, goal.progress, goal.progress_mode ?? 'manual', goal.created_at, goal.updated_at]);
+}
+
+export async function fetchTaskCommits(): Promise<TaskCommit[]> {
+  const db = await getDb();
+  return db.select<TaskCommit[]>('SELECT * FROM task_commits ORDER BY committed_at DESC').catch(() => []);
+}
+
+export async function upsertTaskCommit(link: TaskCommit): Promise<void> {
+  const db = await getDb();
+  await db.execute(`INSERT INTO task_commits (id,task_id,repo_path,commit_hash,message,author_email,committed_at,link_source,created_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    ON CONFLICT(task_id,commit_hash) DO UPDATE SET message=excluded.message, author_email=excluded.author_email, committed_at=excluded.committed_at`,
+    [link.id, link.task_id, link.repo_path, link.commit_hash, link.message, link.author_email, link.committed_at, link.link_source, link.created_at]);
+}
+
+export async function deleteTaskCommit(taskId: string, commitHash: string): Promise<void> {
+  const db = await getDb();
+  await db.execute('DELETE FROM task_commits WHERE task_id = $1 AND commit_hash = $2', [taskId, commitHash]);
+}
+
+export async function fetchTimeEntries(): Promise<TimeEntry[]> {
+  const db = await getDb();
+  return db.select<TimeEntry[]>('SELECT * FROM time_entries ORDER BY started_at DESC').catch(() => []);
+}
+
+export async function upsertTimeEntry(entry: TimeEntry): Promise<void> {
+  const db = await getDb();
+  await db.execute(`INSERT INTO time_entries (id,task_id,project_id,started_at,ended_at,duration_seconds,source,note,created_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    ON CONFLICT(id) DO UPDATE SET task_id=excluded.task_id, project_id=excluded.project_id, started_at=excluded.started_at, ended_at=excluded.ended_at, duration_seconds=excluded.duration_seconds, source=excluded.source, note=excluded.note`,
+    [entry.id, entry.task_id ?? null, entry.project_id ?? null, entry.started_at, entry.ended_at ?? null, entry.duration_seconds, entry.source, entry.note, entry.created_at]);
 }
 
 export async function fetchStandupSessions(): Promise<StandupSession[]> {

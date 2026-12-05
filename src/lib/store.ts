@@ -34,6 +34,8 @@ import type {
   StandupSession,
   StandupSettings,
   StandupKind,
+  TaskCommit,
+  TimeEntry,
 } from './types';
 import {
   DEFAULT_CHECKLISTS,
@@ -113,6 +115,10 @@ import {
   upsertStandupSession,
   fetchStandupSettings,
   upsertStandupSettings,
+  fetchTaskCommits,
+  upsertTaskCommit,
+  fetchTimeEntries,
+  upsertTimeEntry,
 } from './db';
 import { deleteMeetingAudio } from './audioDb';
 import { parseRoadmapMarkdown } from './roadmapParser';
@@ -121,6 +127,7 @@ import { isTauri } from './vault';
 import { migrateProjectIdeasToTasks, migrateDevLinksToNotes, type MigratedTask } from './simplificationMigrations';
 import { ensureRoadmapLearningGoals } from './roadmapGoals';
 import { DEFAULT_STANDUP_SETTINGS, buildDeterministicStandupDraft, calculateLearningGoalProgress } from './standup';
+import { assignStableTaskNumbers, buildAutoTaskCommitLinks, shouldOfferClose } from './taskCommits';
 import type { AiSource, CloudProviderId } from './providers';
 import {
   playNotificationSound,
@@ -430,6 +437,8 @@ interface SynapseState {
   showStandupModal: boolean;
   standupSessions: StandupSession[];
   standupSettings: StandupSettings;
+  taskCommits: TaskCommit[];
+  timeEntries: TimeEntry[];
   showTaskModal: boolean;
   showChatModal: boolean;
   showProvidersModal: boolean;
@@ -659,6 +668,8 @@ interface SynapseState {
   generateGitStandup: () => Promise<void>;
   saveStandupSession: (session: StandupSession) => Promise<void>;
   updateStandupSettings: (settings: StandupSettings) => Promise<void>;
+  saveTaskCommit: (link: TaskCommit) => Promise<void>;
+  saveTimeEntry: (entry: TimeEntry) => Promise<void>;
   createDeterministicStandupDraft: () => Promise<void>;
 }
 
@@ -881,6 +892,8 @@ export const useSynapse = create<SynapseState>((set, get) => ({
   standupSource: null,
   standupSessions: loadStoredStandupSessions(),
   standupSettings: loadStoredStandupSettings(),
+  taskCommits: (() => { try { const raw = localStorage.getItem('cognidev_task_commits_v1'); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
+  timeEntries: (() => { try { const raw = localStorage.getItem('cognidev_time_entries_v1'); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
   hudMessage: null,
   showStandupModal: false,
   showTaskModal: false,
@@ -2666,6 +2679,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       rawRetrospectives,
       rawStandupSessions,
       rawStandupSettings,
+      rawTaskCommits,
+      rawTimeEntries,
     ] = await Promise.all([
       fetchWorkspaces().catch(() => []),
       fetchTasks().catch(() => []),
@@ -2685,6 +2700,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       fetchRetrospectives().catch(() => []),
       fetchStandupSessions().catch(() => []),
       fetchStandupSettings().catch(() => null),
+      fetchTaskCommits().catch(() => []),
+      fetchTimeEntries().catch(() => []),
     ]);
 
     // Hermes memories: if SQLite is empty, auto-sync and seed
@@ -2694,10 +2711,10 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
     }
 
     // Tasks: Dual-layer persistence
-    let tasks = rawTasks;
+    let tasks = assignStableTaskNumbers(rawTasks);
     const memoryOrStoredTasks = get().tasks.length > 0 ? get().tasks : loadStoredTasks();
     if (tasks.length === 0 && memoryOrStoredTasks.length > 0) {
-      tasks = memoryOrStoredTasks;
+      tasks = assignStableTaskNumbers(memoryOrStoredTasks);
       for (const t of tasks) {
         insertTask(t).catch(() => {});
       }
@@ -2853,6 +2870,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       learningGoals,
       standupSessions,
       standupSettings,
+      taskCommits: rawTaskCommits,
+      timeEntries: rawTimeEntries,
       projectIdeas,
       selectedIdeaId: get().selectedIdeaId ?? projectIdeas[0]?.id ?? null,
       reminders: rawReminders.length ? rawReminders : get().reminders,
@@ -2919,6 +2938,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
     const standupSessions = d.standupSessions ?? get().standupSessions;
     const standupSettings = d.standupSettings ?? get().standupSettings;
     const learningGoals = d.learningGoals ?? get().learningGoals;
+    const taskCommits = d.taskCommits ?? get().taskCommits;
+    const timeEntries = d.timeEntries ?? get().timeEntries;
 
     try {
       saveStoredTasks(d.tasks);
@@ -2934,6 +2955,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       if (d.standupSessions) localStorage.setItem('cognidev_standup_sessions_v1', JSON.stringify(d.standupSessions));
       if (d.standupSettings) localStorage.setItem('cognidev_standup_settings_v1', JSON.stringify(d.standupSettings));
       if (d.learningGoals) localStorage.setItem('cognidev_learning_goals_v1', JSON.stringify(d.learningGoals));
+      if (d.taskCommits) localStorage.setItem('cognidev_task_commits_v1', JSON.stringify(d.taskCommits));
+      if (d.timeEntries) localStorage.setItem('cognidev_time_entries_v1', JSON.stringify(d.timeEntries));
     } catch {}
 
     set({
@@ -2959,6 +2982,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       standupSessions,
       standupSettings,
       learningGoals,
+      taskCommits,
+      timeEntries,
       hudMessage: "Barcha ma'lumotlar zaxiradan muvaffaqiyatli tiklandi ✓",
     });
   },
@@ -3115,6 +3140,18 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
     localStorage.setItem('cognidev_standup_settings_v1', JSON.stringify(settings));
     set({ standupSettings: settings });
     if (get().dbMode === 'sqlite') await upsertStandupSettings(settings).catch(() => {});
+  },
+  saveTaskCommit: async (link) => {
+    const links = [link, ...get().taskCommits.filter((item) => item.id !== link.id && !(item.task_id === link.task_id && item.commit_hash === link.commit_hash))];
+    localStorage.setItem('cognidev_task_commits_v1', JSON.stringify(links));
+    set({ taskCommits: links });
+    if (get().dbMode === 'sqlite') await upsertTaskCommit(link).catch(() => {});
+  },
+  saveTimeEntry: async (entry) => {
+    const entries = [entry, ...get().timeEntries.filter((item) => item.id !== entry.id)];
+    localStorage.setItem('cognidev_time_entries_v1', JSON.stringify(entries));
+    set({ timeEntries: entries });
+    if (get().dbMode === 'sqlite') await upsertTimeEntry(entry).catch(() => {});
   },
   setHud: (hudMessage) => set({ hudMessage }),
   setStandupModal: (showStandupModal) => set({ showStandupModal }),
@@ -3547,7 +3584,18 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
     const state = get();
     const gitInfo = await fetchGitRepoInfo().catch(() => null);
     const commits = (gitInfo?.recent_commits ?? []).map((commit) => ({ message: commit.message, hash: commit.hash, author: commit.author, authorEmail: commit.author_email }));
-    const content = buildDeterministicStandupDraft(state.tasks, state.learningGoals, commits, gitInfo?.user_email);
+    if (gitInfo) {
+      const links = buildAutoTaskCommitLinks(gitInfo.recent_commits, state.tasks, gitInfo.repo_root, gitInfo.user_email || '', gitInfo.branch);
+      for (const link of links) {
+        await state.saveTaskCommit(link);
+        const commit = gitInfo.recent_commits.find((item) => item.hash === link.commit_hash);
+        const task = state.tasks.find((item) => item.id === link.task_id);
+        if (commit && task && shouldOfferClose(commit.message) && task.status !== 'completed' && window.confirm(`“${task.title}” yopilsinmi? Commit: ${commit.message}`)) {
+          state.updateTaskStatus(task.id, 'completed');
+        }
+      }
+    }
+    const content = buildDeterministicStandupDraft(state.tasks, state.learningGoals, commits, gitInfo?.user_email, { taskCommits: state.taskCommits, timeEntries: state.timeEntries });
     set({ standup: content, standupSource: 'fallback', showStandupModal: true });
   },
 
