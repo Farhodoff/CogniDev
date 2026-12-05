@@ -56,6 +56,12 @@ pub fn get_migrations() -> Vec<Migration> {
             sql: include_str!("./migrations9.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 10,
+            description: "enforce unique stable task numbers",
+            sql: include_str!("./migrations10.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -66,7 +72,7 @@ mod tests {
     #[test]
     fn test_migrations_count_and_order() {
         let migrations = get_migrations();
-        assert_eq!(migrations.len(), 9);
+        assert_eq!(migrations.len(), 10);
         for (idx, m) in migrations.iter().enumerate() {
             assert_eq!(m.version as usize, idx + 1);
             assert!(!m.sql.trim().is_empty());
@@ -239,5 +245,11 @@ mod tests {
             |row| row.get(0),
         ).unwrap();
         assert!(task_commits_exists && time_entries_exists);
+        let unique_task_number_index: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_tasks_task_number')",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert!(unique_task_number_index);
     }
 }

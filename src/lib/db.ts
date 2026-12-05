@@ -463,27 +463,19 @@ export async function fetchPrompts(taskId: string): Promise<PromptEntry[]> {
 
 export async function insertTask(t: Omit<Task, 'created_at' | 'updated_at'>): Promise<void> {
   const db = await getDb();
-  await db.execute(
-    `INSERT OR REPLACE INTO tasks (id, workspace_id, group_id, learning_goal_id, title, status, priority, git_branch, pr_url, ai_source, assignee_name, assignee_avatar, assignee_name2, assignee_avatar2, tags)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-    [
-      t.id,
-      t.workspace_id,
-      t.group_id ?? null,
-      t.learning_goal_id ?? null,
-      t.title,
-      t.status,
-      t.priority,
-      t.git_branch,
-      t.pr_url,
-      t.ai_source,
-      t.assignee_name,
-      t.assignee_avatar,
-      t.assignee_name2 ?? null,
-      t.assignee_avatar2 ?? null,
-      JSON.stringify(t.tags ?? []),
-    ],
-  );
+  await db.execute('BEGIN IMMEDIATE');
+  try {
+    await db.execute(
+      `INSERT INTO tasks (id, workspace_id, group_id, learning_goal_id, title, status, priority, git_branch, pr_url, ai_source, assignee_name, assignee_avatar, assignee_name2, assignee_avatar2, tags, task_number)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,COALESCE($16,(SELECT COALESCE(MAX(task_number),0)+1 FROM tasks)))
+       ON CONFLICT(id) DO UPDATE SET title=excluded.title, status=excluded.status, priority=excluded.priority, tags=excluded.tags, task_number=COALESCE(tasks.task_number, excluded.task_number), updated_at=CURRENT_TIMESTAMP`,
+      [t.id, t.workspace_id, t.group_id ?? null, t.learning_goal_id ?? null, t.title, t.status, t.priority, t.git_branch, t.pr_url, t.ai_source, t.assignee_name, t.assignee_avatar, t.assignee_name2 ?? null, t.assignee_avatar2 ?? null, JSON.stringify(t.tags ?? []), t.task_number ?? null],
+    );
+    await db.execute('COMMIT');
+  } catch (error) {
+    await db.execute('ROLLBACK').catch(() => {});
+    throw error;
+  }
 }
 
 export async function updateTaskTags(id: string, tags: string[]): Promise<void> {
