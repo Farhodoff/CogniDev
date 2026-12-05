@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useFocusStore, type AmbientType } from '../lib/focusStore';
 import { useSynapse } from '../lib/store';
+import type { TimeEntry } from '../lib/types';
 
 export default function FocusModal() {
   const {
@@ -50,8 +51,10 @@ export default function FocusModal() {
     history,
   } = useFocusStore();
 
-  const { tasks, contextSwitchWarning } = useSynapse();
+  const { tasks, contextSwitchWarning, saveTimeEntry, timeEntries } = useSynapse();
   const [selectedTaskDropdown, setSelectedTaskDropdown] = useState(linkedTaskId || '');
+  const [manualMinutes, setManualMinutes] = useState('25');
+  const [manualNote, setManualNote] = useState('');
 
   if (!showModal) return null;
 
@@ -64,6 +67,25 @@ export default function FocusModal() {
   const isBreak = mode === 'short_break' || mode === 'long_break';
 
   const activeTasks = tasks.filter((t) => t.status !== 'completed');
+
+  const handleManualTime = async () => {
+    const minutesValue = Math.max(1, Number(manualMinutes) || 0);
+    const ended = new Date();
+    const started = new Date(ended.getTime() - minutesValue * 60 * 1000);
+    const entry: TimeEntry = {
+      id: `time-manual-${Date.now()}`,
+      task_id: selectedTaskDropdown || null,
+      project_id: null,
+      started_at: started.toISOString(),
+      ended_at: ended.toISOString(),
+      duration_seconds: minutesValue * 60,
+      source: 'manual',
+      note: manualNote.trim(),
+      created_at: new Date().toISOString(),
+    };
+    await saveTimeEntry(entry);
+    setManualNote('');
+  };
 
   const handleSelectTask = (taskId: string) => {
     setSelectedTaskDropdown(taskId);
@@ -324,6 +346,18 @@ export default function FocusModal() {
               ))}
             </select>
           </div>
+
+          <div className="flex w-full items-center gap-2 border-t border-white/[0.05] pt-2 text-[10px] text-zinc-400 sm:w-auto sm:border-t-0 sm:pt-0">
+            <input value={manualMinutes} onChange={(e) => setManualMinutes(e.target.value)} type="number" min="1" className="w-14 rounded border border-white/10 bg-black/50 px-1.5 py-1 text-white" aria-label="Minut" />
+            <input value={manualNote} onChange={(e) => setManualNote(e.target.value)} placeholder="Izoh" className="w-24 rounded border border-white/10 bg-black/50 px-1.5 py-1 text-white" aria-label="Vaqt izohi" />
+            <button type="button" onClick={() => void handleManualTime()} className="rounded bg-sky-600 px-2 py-1 text-white">Vaqt qo‘shish</button>
+            <span className="hidden text-zinc-600 sm:inline">{timeEntries.filter((entry) => entry.task_id === (selectedTaskDropdown || null)).length} yozuv</span>
+          </div>
+          {timeEntries.filter((entry) => entry.source === 'manual' && entry.task_id === (selectedTaskDropdown || null)).slice(0, 3).map((entry) => (
+            <button key={entry.id} type="button" onClick={() => { const value = window.prompt('Yangi davomiylik (minut):', String(Math.round(entry.duration_seconds / 60))); const minutesValue = Number(value); if (minutesValue > 0) void saveTimeEntry({ ...entry, duration_seconds: Math.round(minutesValue * 60), ended_at: new Date(new Date(entry.started_at).getTime() + minutesValue * 60 * 1000).toISOString() }); }} className="text-[10px] text-zinc-500 underline-offset-2 hover:text-sky-300 hover:underline">
+            {Math.round(entry.duration_seconds / 60)} min · {entry.note || 'izohsiz'} — tahrirlash
+          </button>
+          ))}
 
           {/* Stats */}
           <div className="flex items-center gap-2 shrink-0">

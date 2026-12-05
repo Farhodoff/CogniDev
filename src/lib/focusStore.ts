@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import type { TimeEntry } from './types';
+import { upsertTimeEntry } from './db';
 import { focusAudio, type AmbientType } from './focusAudio';
 import {
   sendDesktopNotification,
@@ -23,6 +25,7 @@ interface FocusState {
   timeRemaining: number;
   totalDuration: number;
   targetEndTime: number | null;
+  startedAt?: string;
   linkedTaskId?: string;
   linkedTaskTitle?: string;
   completedPomodorosToday: number;
@@ -103,6 +106,7 @@ interface PersistedActiveTimer {
   mode: FocusMode;
   status: FocusStatus;
   targetEndTime: number | null;
+  startedAt?: string;
   timeRemaining: number;
   totalDuration: number;
   linkedTaskId?: string;
@@ -121,13 +125,15 @@ function loadActiveTimerState(): Partial<FocusState> {
     if (data.status === 'running' && data.targetEndTime) {
       const remainingSecs = Math.round((data.targetEndTime - Date.now()) / 1000);
       if (remainingSecs <= 0) {
-        // Expired while app was closed or away
+        // Expired while app was closed or away: retain it as a completed local time entry.
+        persistFocusEntry(data.linkedTaskId, data.startedAt, data.totalDuration, 'Ilova yopiq paytda yakunlangan fokus');
         return {
           mode: data.mode === 'focus' ? 'short_break' : 'focus',
           status: 'idle',
           timeRemaining: data.mode === 'focus' ? DEFAULT_SHORT_BREAK_SECS : DEFAULT_FOCUS_SECS,
           totalDuration: data.mode === 'focus' ? DEFAULT_SHORT_BREAK_SECS : DEFAULT_FOCUS_SECS,
           targetEndTime: null,
+          startedAt: data.startedAt,
           linkedTaskId: data.linkedTaskId,
           linkedTaskTitle: data.linkedTaskTitle,
         };
@@ -138,6 +144,7 @@ function loadActiveTimerState(): Partial<FocusState> {
           timeRemaining: remainingSecs,
           totalDuration: data.totalDuration || DEFAULT_FOCUS_SECS,
           targetEndTime: data.targetEndTime,
+          startedAt: data.startedAt,
           linkedTaskId: data.linkedTaskId,
           linkedTaskTitle: data.linkedTaskTitle,
         };
@@ -149,6 +156,7 @@ function loadActiveTimerState(): Partial<FocusState> {
         timeRemaining: data.timeRemaining,
         totalDuration: data.totalDuration,
         targetEndTime: null,
+        startedAt: data.startedAt,
         linkedTaskId: data.linkedTaskId,
         linkedTaskTitle: data.linkedTaskTitle,
       };
@@ -161,6 +169,7 @@ function saveActiveTimerState(state: {
   mode: FocusMode;
   status: FocusStatus;
   targetEndTime: number | null;
+  startedAt?: string;
   timeRemaining: number;
   totalDuration: number;
   linkedTaskId?: string;
@@ -169,6 +178,27 @@ function saveActiveTimerState(state: {
   try {
     localStorage.setItem(ACTIVE_TIMER_KEY, JSON.stringify(state));
   } catch {}
+}
+
+function persistFocusEntry(taskId: string | undefined, startedAt: string | undefined, durationSeconds: number, note: string): void {
+  if (!startedAt || durationSeconds <= 0) return;
+  const entry: TimeEntry = {
+    id: `time-focus-${startedAt}-${taskId || 'unlinked'}`,
+    task_id: taskId ?? null,
+    project_id: null,
+    started_at: startedAt,
+    ended_at: new Date(new Date(startedAt).getTime() + durationSeconds * 1000).toISOString(),
+    duration_seconds: durationSeconds,
+    source: 'pomodoro',
+    note,
+    created_at: new Date().toISOString(),
+  };
+  try {
+    const raw = localStorage.getItem('cognidev_time_entries_v1');
+    const existing = raw ? JSON.parse(raw) as TimeEntry[] : [];
+    if (!existing.some((item) => item.id === entry.id)) localStorage.setItem('cognidev_time_entries_v1', JSON.stringify([entry, ...existing]));
+  } catch {}
+  void upsertTimeEntry(entry).catch(() => {});
 }
 
 const initialPersisted = loadPersistedState();
@@ -180,6 +210,7 @@ export const useFocusStore = create<FocusState>((set, get) => ({
   timeRemaining: initialActive.timeRemaining !== undefined ? initialActive.timeRemaining : DEFAULT_FOCUS_SECS,
   totalDuration: initialActive.totalDuration || DEFAULT_FOCUS_SECS,
   targetEndTime: initialActive.targetEndTime || null,
+  startedAt: initialActive.startedAt,
   linkedTaskId: initialActive.linkedTaskId,
   linkedTaskTitle: initialActive.linkedTaskTitle,
   completedPomodorosToday: initialPersisted.completedPomodorosToday,
@@ -193,6 +224,7 @@ export const useFocusStore = create<FocusState>((set, get) => ({
   startFocus: (durationMins = 25, taskId, taskTitle) => {
     const secs = durationMins * 60;
     const targetEndTime = Date.now() + secs * 1000;
+    const startedAt = new Date().toISOString();
     const { soundEnabled, ambientSound, volume } = get();
 
     focusAudio.setVolume(volume);
@@ -212,6 +244,7 @@ export const useFocusStore = create<FocusState>((set, get) => ({
       timeRemaining: secs,
       totalDuration: secs,
       targetEndTime,
+      startedAt,
       linkedTaskId: tId,
       linkedTaskTitle: tTitle,
     });
@@ -220,6 +253,7 @@ export const useFocusStore = create<FocusState>((set, get) => ({
       mode: 'focus',
       status: 'running',
       targetEndTime,
+      startedAt,
       timeRemaining: secs,
       totalDuration: secs,
       linkedTaskId: tId,
@@ -267,12 +301,14 @@ export const useFocusStore = create<FocusState>((set, get) => ({
   pauseTimer: () => {
     focusAudio.stopAmbient();
     cancelSystemNotification('pomodoro');
-    const { timeRemaining, mode, totalDuration, linkedTaskId, linkedTaskTitle } = get();
+    const { timeRemaining, mode, totalDuration, startedAt, linkedTaskId, linkedTaskTitle } = get();
+    if (mode === 'focus' && startedAt) persistFocusEntry(linkedTaskId, startedAt, Math.max(0, totalDuration - timeRemaining), 'Fokus to‘xtatildi');
     set({ status: 'paused', targetEndTime: null });
     saveActiveTimerState({
       mode,
       status: 'paused',
       targetEndTime: null,
+      startedAt,
       timeRemaining,
       totalDuration,
       linkedTaskId,
@@ -281,17 +317,18 @@ export const useFocusStore = create<FocusState>((set, get) => ({
   },
 
   resumeTimer: () => {
-    const { ambientSound, mode, volume, timeRemaining, totalDuration, linkedTaskId, linkedTaskTitle } = get();
+    const { ambientSound, mode, volume, timeRemaining, totalDuration, startedAt, linkedTaskId, linkedTaskTitle } = get();
     focusAudio.setVolume(volume);
     if (mode === 'focus' && ambientSound !== 'none') {
       focusAudio.startAmbient(ambientSound);
     }
     const targetEndTime = Date.now() + timeRemaining * 1000;
-    set({ status: 'running', targetEndTime });
+    set({ status: 'running', targetEndTime, startedAt: startedAt || new Date().toISOString() });
     saveActiveTimerState({
       mode,
       status: 'running',
       targetEndTime,
+      startedAt: startedAt || new Date().toISOString(),
       timeRemaining,
       totalDuration,
       linkedTaskId,
@@ -312,7 +349,9 @@ export const useFocusStore = create<FocusState>((set, get) => ({
     focusAudio.stopAmbient();
     cancelSystemNotification('pomodoro');
     const isFocus = get().mode === 'focus';
+    const current = get();
     const secs = isFocus ? DEFAULT_FOCUS_SECS : DEFAULT_SHORT_BREAK_SECS;
+    if (isFocus && current.startedAt) persistFocusEntry(current.linkedTaskId, current.startedAt, Math.max(0, current.totalDuration - current.timeRemaining), 'Fokus qayta tiklandi');
     set({
       status: 'idle',
       timeRemaining: secs,
@@ -349,7 +388,7 @@ export const useFocusStore = create<FocusState>((set, get) => ({
   },
 
   tick: () => {
-    const { status, targetEndTime, mode, linkedTaskTitle, totalDuration, soundEnabled } = get();
+    const { status, targetEndTime, mode, linkedTaskId, linkedTaskTitle, startedAt, totalDuration, soundEnabled } = get();
     if (status !== 'running') return;
 
     let remaining: number;
@@ -373,6 +412,7 @@ export const useFocusStore = create<FocusState>((set, get) => ({
 
     if (mode === 'focus') {
       const durationMins = Math.round(totalDuration / 60);
+      persistFocusEntry(linkedTaskId, startedAt, totalDuration, 'Pomodoro yakunlandi');
       const newCompleted = get().completedPomodorosToday + 1;
       const newMinutes = get().totalDeepWorkMinutesToday + durationMins;
 
@@ -394,6 +434,7 @@ export const useFocusStore = create<FocusState>((set, get) => ({
       set({
         status: 'idle',
         targetEndTime: null,
+        startedAt: undefined,
         completedPomodorosToday: newCompleted,
         totalDeepWorkMinutesToday: newMinutes,
         history: newHistory,

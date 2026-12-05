@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useSynapse } from '../lib/store';
 import { useFocusStore } from '../lib/focusStore';
+import type { TaskCommit } from '../lib/types';
 
 /** Minimal markdown renderer: headings, code fences, inline code, bold, quote. */
 export function MiniMarkdown({ source }: { source: string }) {
@@ -82,6 +83,8 @@ export default function WorkspaceEditor() {
     updateTaskStatus,
     updateTaskTitle,
     updateNote,
+    taskCommits,
+    saveTaskCommit,
   } = useSynapse();
 
   const task = tasks.find((t) => t.id === selectedTaskId);
@@ -91,6 +94,8 @@ export default function WorkspaceEditor() {
   const [titleDraft, setTitleDraft] = useState('');
   const [addingItem, setAddingItem] = useState(false);
   const [newItemText, setNewItemText] = useState('');
+  const [manualCommitHash, setManualCommitHash] = useState('');
+  const [manualCommitMessage, setManualCommitMessage] = useState('');
 
   // Tanlangan vazifa o'zgarganda sarlavha draftini yangilash
   useEffect(() => {
@@ -131,6 +136,7 @@ export default function WorkspaceEditor() {
 
   const isDone = task.status === 'completed';
   const completedSubtasks = list.filter((c) => c.done).length;
+  const linkedCommits = taskCommits.filter((link) => link.task_id === task.id);
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-[#0d0e13]/60 relative overflow-hidden h-full">
@@ -199,6 +205,12 @@ export default function WorkspaceEditor() {
       {/* Asosiy tahrirlash maydoni */}
       <div className="flex-1 overflow-y-auto px-8 py-6">
         <div className="mx-auto max-w-[700px] space-y-6 pb-20">
+          <section className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 space-y-3">
+            <div className="flex items-center justify-between"><h3 className="text-xs font-semibold text-zinc-200">Git commitlar ({linkedCommits.length})</h3><span className="text-[10px] text-zinc-500">Qo‘lda bog‘lash</span></div>
+            {linkedCommits.map((link) => <div key={link.id} className="flex items-center gap-2 text-[11px] text-zinc-400"><code className="text-sky-300">{link.commit_hash}</code><span className="truncate">{link.message}</span><span className="ml-auto text-[10px]">{link.link_source}</span></div>)}
+            <div className="flex gap-2"><input value={manualCommitHash} onChange={(e) => setManualCommitHash(e.target.value)} placeholder="hash" className="w-28 rounded border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-white" /><input value={manualCommitMessage} onChange={(e) => setManualCommitMessage(e.target.value)} placeholder="commit xabari" className="min-w-0 flex-1 rounded border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-white" /><button type="button" onClick={() => { if (!manualCommitHash.trim()) return; const link: TaskCommit = { id: `task-commit:${task.id}:${manualCommitHash.trim()}`, task_id: task.id, repo_path: localStorage.getItem('cognidev_last_git_repo_path') || '', commit_hash: manualCommitHash.trim(), message: manualCommitMessage.trim(), author_email: '', committed_at: new Date().toISOString(), link_source: 'manual', created_at: new Date().toISOString() }; void saveTaskCommit(link); setManualCommitHash(''); setManualCommitMessage(''); }} className="rounded bg-sky-600 px-2 py-1 text-[11px] text-white">Bog‘lash</button></div>
+          </section>
+
           {/* Vazifa sarlavhasi (inline tahrirlash) */}
           <div className="flex items-start gap-3">
             <button
