@@ -43,6 +43,9 @@ export default function BackupModal({ open, onClose, initialTab = 'status' }: Ba
     setHud,
     workspaces,
     prompts,
+    standupSessions,
+    standupSettings,
+    learningGoals,
   } = useSynapse();
 
   const [activeTab, setActiveTab] = useState<'status' | 'export' | 'import'>(initialTab);
@@ -84,6 +87,9 @@ export default function BackupModal({ open, onClose, initialTab = 'status' }: Ba
       habits,
       roadmaps,
       scheduledReminders: reminders,
+      standupSessions,
+      standupSettings,
+      learningGoals,
     };
   };
 

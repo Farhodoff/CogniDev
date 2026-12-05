@@ -68,11 +68,10 @@ Ovoz bilan fikrlarni, rejalarni va kundalik hisobotlarni yozish. Barcha hisoblas
   <img src="./docs/images/cognidev-voice-standup.png" alt="CogniDev Ovozli Standup Modali" width="94%" style="border-radius: 12px; margin: 16px 0;" />
 </div>
 
-* **Kunlik 3 bosqichli standup**:
-  * 🌅 `10:00` — **Ertalabki Start**: Bugungi asosiy vazifalar va rejalarni belgilash.
-  * ☀️ `14:00` — **Oraliq Nazorat**: Kun o'rtasidagi progress va kutilmagan to'siqlar auditi.
-  * 🌙 `22:00` — **Kun Yakuni (Retro)**: Bajarilgan ishlarni sarhisob qilish va ertangi kunga fokus qoldirish.
-* **AI Murabbiy ovozli savollari**: Gapirishingiz bilan ovoz sekund ichida matnga aylanadi va to'g'ridan-to'g'ri **Joriy Fokus** ro'yxatiga tushadi.
+* **Sozlanadigan 3 bosqichli standup**: Settings → Standup bo'limida ertalab, tushlik va kechki sessiyani alohida yoqish/o'chirish, vaqt, hafta kunlari va 30 daqiqalik Snooze sozlanadi. Mavjud foydalanuvchilar uchun boshlang'ich qiymatlar `10:00`, `14:00`, `22:00`.
+* **Avtomatik qoralama**: kuzatiladigan Git repolaridagi joriy foydalanuvchi commitlari, vazifalar, blockerlar va faol Learning Goal'lar asosida deterministik matn tuziladi. Qoralama faqat **Saqlash** bosilganda saved bo'ladi.
+* **DailyChecklist** morning/evening standup ichida ham ko'rinadi va dashboard bilan bir xil manbadan foydalanadi; saqlangan sessiyada bajarilgan/jami va streak qisqacha yoziladi.
+* **AI Murabbiy ovozli savollari**: ovozli STT ishlamasa, matn bilan davom etish mumkin. "Silliqlash" bulutli AI'ga yuborishdan oldin commit xabarlari va task nomlari haqida bir martalik maxfiylik tasdig'ini so'raydi; mahalliy provider ishlatilsa, ma'lumot qurilmadan chiqmaydi.
 * **AI Meetings (Uchrashuvlar audio yozuvi & tahlili)**:
   * Uchrashuvlarni bevosita mikrofondan yozib olish yoki audio fayl (`.wav`, `.mp3`, `.m4a`) yuklash.
   * To'liq avtomatik transkript, asosiy konspekt va bajarilishi kerak bo'lgan vazifalar (Action Items) ekstraksiyasi.

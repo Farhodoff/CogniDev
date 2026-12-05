@@ -129,7 +129,7 @@ export async function pickVaultFileContents(): Promise<string | null> {
 const VAULT_FIELDS = [
   'version', 'appName', 'exportedAt', 'workspaces', 'tasks', 'resolutions', 'prompts',
   'retrospectives', 'meetings', 'notesDocs', 'scheduleBlocks', 'goals', 'habits',
-  'roadmaps', 'learningLogs', 'projectIdeas', 'scheduledReminders', 'teamGroups', 'userProfile',
+  'roadmaps', 'learningLogs', 'projectIdeas', 'scheduledReminders', 'standupSessions', 'standupSettings', 'learningGoals', 'teamGroups', 'userProfile',
 ] as const;
 const SECRET_FIELD = /(?:api.?key|token|secret|password|authorization|credential)/i;
 
@@ -175,6 +175,9 @@ export function parseVault(text: string): VaultDump {
     projectIdeas: arrays.projectIdeas as NonNullable<VaultDump['projectIdeas']>,
     scheduledReminders: arrays.scheduledReminders as NonNullable<VaultDump['scheduledReminders']>,
     teamGroups: arrays.teamGroups as NonNullable<VaultDump['teamGroups']>,
+    standupSessions: Array.isArray(raw.standupSessions) ? raw.standupSessions as VaultDump['standupSessions'] : [],
+    standupSettings: raw.standupSettings as VaultDump['standupSettings'],
+    learningGoals: Array.isArray(raw.learningGoals) ? raw.learningGoals as VaultDump['learningGoals'] : [],
     userProfile: raw.userProfile as VaultDump['userProfile'],
   };
 }

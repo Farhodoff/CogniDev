@@ -1,6 +1,6 @@
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
-import type { Task, WeeklyCoachInsight } from './types';
+import type { Task, WeeklyCoachInsight, StandupSession } from './types';
 import { isBlocker } from './ai';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -12,6 +12,7 @@ export interface WeeklyReportExportOptions {
   endDate?: string;
   includeAllTasks?: boolean;
   learningGoals?: Array<{ id: string; title: string; progress: number }>;
+  standupSessions?: StandupSession[];
 }
 
 export interface WeeklyReportData {
@@ -32,6 +33,7 @@ export interface WeeklyReportData {
   bottlenecks: string[];
   recommendations: string[];
   learningGoalSummary: string[];
+  standupSummary: string;
 }
 
 /**
@@ -118,6 +120,8 @@ export function buildWeeklyReportData(
     return `${goal.title}: ${goal.progress}% · ${linked} ta bog‘langan task`;
   });
 
+  const standupSummary = `${options.standupSessions?.length ?? 0} ta standup saqlangan`;
+
   return {
     userName: options.userName || 'Dasturchi',
     startDateStr: startFormatted,
@@ -136,6 +140,7 @@ export function buildWeeklyReportData(
     bottlenecks,
     recommendations,
     learningGoalSummary,
+    standupSummary,
   };
 }
 
@@ -181,6 +186,7 @@ export function generateWeeklyReportCsv(data: WeeklyReportData): string {
   if (data.learningGoalSummary.length > 0) {
     rows.push([escapeCsvCell('LEARNING GOALS'), escapeCsvCell(data.learningGoalSummary.join('; '))].join(','));
   }
+  rows.push([escapeCsvCell('STANDUP TARIXI'), escapeCsvCell(data.standupSummary)].join(','));
   rows.push('');
 
   // Section 4: Completed Tasks Table
@@ -332,6 +338,8 @@ export function generateWeeklyReportText(data: WeeklyReportData): string {
     data.learningGoalSummary.forEach((goal) => lines.push(`  • ${goal}`));
     lines.push('');
   }
+  lines.push(`Standup tarixi: ${data.standupSummary}`);
+  lines.push('');
 
   lines.push(subline);
   lines.push(`3. ✅ YAKUNLANGAN VAZIFALAR VA YECHILGAN MUAMMOLAR (${data.completedCount} ta)`);

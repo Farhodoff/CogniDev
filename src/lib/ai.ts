@@ -121,6 +121,7 @@ async function tryCoachAi(
   active: Task[],
   blockers: Task[],
   notes: Record<string, string>,
+  standupCount = 0,
 ): Promise<WeeklyCoachAi | null> {
   const ctx = [
     `Bajarilgan (${completed.length}):`,
@@ -129,8 +130,9 @@ async function tryCoachAi(
     ...active.slice(0, 10).map((t) => `- ${t.id} [${t.priority}]: ${t.title}`),
     `To'siqlar (${blockers.length}):`,
     ...blockers.map((t) => `- ${t.id}: ${t.title}`),
+    `Saqlangan standuplar: ${standupCount} ta`,
     'Eslatmalardan parcha:',
-    Object.values(notes).join('\n').slice(0, 2000),
+    Object.values(notes).join('\\n').slice(0, 2000),
   ].join('\n');
 
   const prompt = `Sen dasturchining shaxsiy AI coachisan. Quyidagi haftalik ish ma'lumotini tahlil qilib, O'ZBEK tilida STRICT JSON qaytar (faqat JSON, boshqa matn yo'q):
@@ -163,6 +165,7 @@ Qamrash kerak: bajarilgan/yangi tasklar, QILINMAGAN (qoldirilgan) ishlar, hal qi
 export async function generateWeeklyCoachReview(
   tasks: Task[],
   notes: Record<string, string>,
+  standupCount = 0,
 ): Promise<{
   completedCount: number;
   deferredCount: number;
@@ -186,7 +189,7 @@ export async function generateWeeklyCoachReview(
   const generatedAt = new Date().toLocaleDateString('uz-UZ', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   // Smart path: real AI writes the narrative; counts stay local (always truthful).
-  const ai = await tryCoachAi(completed, activeOrBacklog, blockers, notes);
+  const ai = await tryCoachAi(completed, activeOrBacklog, blockers, notes, standupCount);
   if (ai && (ai.bottlenecks.length || ai.recommendations.length)) {
     const { source, model, ...rest } = ai;
     return { completedCount, deferredCount, blockersCount, ...rest, generatedAt, aiPowered: true, aiSource: source, aiModel: model };
@@ -225,7 +228,7 @@ export async function generateWeeklyCoachReview(
   recommendations.push("Yechilgan muammolarni 'Problem Solved' bo'limiga kod namunalari bilan saqlashni davom ettiring");
   recommendations.push("Keyingi haftada tizim xotirasi va kesh mexanizmlariga e'tibor qarating");
 
-  const summary = `Ushbu hafta davomida ${completedCount} ta vazifa muvaffaqiyatli yakunlandi. ${deferredCount} ta vazifa keyingi haftaga qoldirildi. ${blockersCount > 0 ? `${blockersCount} ta to'siq aniqlangan.` : "Barcha to'siqlar toza."}`;
+  const summary = `Ushbu hafta davomida ${completedCount} ta vazifa muvaffaqiyatli yakunlandi. ${deferredCount} ta vazifa keyingi haftaga qoldirildi. ${standupCount} ta standup saqlandi. ${blockersCount > 0 ? `${blockersCount} ta to'siq aniqlangan.` : "Barcha to'siqlar toza."}`;
 
   return {
     completedCount,
