@@ -57,6 +57,7 @@ export default function RoadmapWorkspace() {
     tasks,
     learningGoals,
     createLearningGoal,
+    updateLearningGoal,
     setTaskLearningGoal,
     selectRoadmap,
     toggleTopicDone,
@@ -712,6 +713,7 @@ export default function RoadmapWorkspace() {
           {currentLearningGoal ? (
             <span className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300">
               {linkedGoalTasks.length} ta task bog‘langan · {currentLearningGoal.progress}%
+              <select value={currentLearningGoal.progress_mode ?? 'manual'} onChange={(e) => updateLearningGoal(currentLearningGoal.id, { progress_mode: e.target.value as 'auto' | 'manual' })} className="ml-2 rounded bg-black/30 px-1 py-0.5 text-[10px] text-emerald-200"><option value="manual">manual</option><option value="auto">auto</option></select>
             </span>
           ) : (
             <button onClick={handleCreateLearningGoal} disabled={!currentRoadmap} className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-200 disabled:opacity-50">
