@@ -50,6 +50,12 @@ pub fn get_migrations() -> Vec<Migration> {
             sql: include_str!("./migrations8.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 9,
+            description: "link tasks to commits and record local time entries",
+            sql: include_str!("./migrations9.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -60,7 +66,7 @@ mod tests {
     #[test]
     fn test_migrations_count_and_order() {
         let migrations = get_migrations();
-        assert_eq!(migrations.len(), 8);
+        assert_eq!(migrations.len(), 9);
         for (idx, m) in migrations.iter().enumerate() {
             assert_eq!(m.version as usize, idx + 1);
             assert!(!m.sql.trim().is_empty());
@@ -214,5 +220,24 @@ mod tests {
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('learning_goals') WHERE name = 'progress_mode')", [], |row| row.get(0),
         ).unwrap();
         assert!(progress_mode_exists);
+        let task_number: i64 = conn
+            .query_row(
+                "SELECT task_number FROM tasks WHERE id = 'task-1'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(task_number, 1);
+        let task_commits_exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'task_commits')",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        let time_entries_exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'time_entries')",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert!(task_commits_exists && time_entries_exists);
     }
 }
