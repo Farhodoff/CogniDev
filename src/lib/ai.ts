@@ -1,6 +1,7 @@
 import type { Task, TaskPriority, VoiceIntentResult } from './types';
-import { tryCloudProviders, trySingleProvider, type AiSource, type CloudProviderId } from './providers';
+import type { AiSource, CloudProviderId } from './providers';
 import { parseNaturalTimeToIso } from './notifications';
+import { routeAi } from './aiRouter';
 
 const OLLAMA_HOSTS = ['http://127.0.0.1:11434', 'http://localhost:11434'];
 // Preferred model search order when multiple local models are available
@@ -34,28 +35,6 @@ export function analyzeBlockers(tasks: Task[]): string {
   return `⚠ ${blockers.length} ta to'siq aniqlandi:\n` + blockers.map((t) => `• ${t.id} [${t.priority}] ${t.title} (${t.ai_source ?? "AI yozuvi yo'q"})`).join('\n');
 }
 
-async function tryOllama(prompt: string): Promise<{ text: string; model: string } | null> {
-  const ollama = await checkOllama();
-  if (!ollama.online || !ollama.model || !ollama.host) return null;
-
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 35000);
-    const res = await fetch(`${ollama.host}/api/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: ollama.model, prompt, stream: false }),
-      signal: ctrl.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data?.response) return { text: data.response as string, model: ollama.model };
-  } catch {
-    return null;
-  }
-  return null;
-}
 
 export async function generateStandup(tasks: Task[]): Promise<StandupResult> {
   const cutoff = Date.now() - 24 * 3600 * 1000;
@@ -83,11 +62,8 @@ ${blockers.map((t) => `- ${t.id}: ${t.title}`).join('\n') || '- mavjud emas'}
 
   Qisqa, professional, kirish so'zlarisiz faqat markdown xulosa bering.`;
 
-  // Chain: enabled cloud provider → local Ollama → offline template.
-  const cloud = await tryCloudProviders(prompt);
-  if (cloud) return { content: cloud.text, source: cloud.source, model: cloud.model };
-  const hit = await tryOllama(prompt);
-  if (hit) return { content: hit.text, source: 'ollama', model: hit.model };
+  const routed = await routeAi({ feature: 'standup', prompt, cloudFields: ['task ID', 'task nomi', 'priority', 'blocker holati'] });
+  if (routed.text) return { content: routed.text, source: routed.source, model: routed.model };
   return { content: ruleBasedStandup(done, blockers, active), source: 'fallback' };
 }
 
@@ -139,11 +115,10 @@ async function tryCoachAi(
 {"bottlenecks": ["3 tagacha aniq to'siq"], "recommendations": ["3 tagacha amaliy tavsiya"], "summary": "2-3 gaplik samimiy xulosa: nima bajarildi, nima qoldi, nimani o'rganish kerak"}
 Qamrash kerak: bajarilgan/yangi tasklar, QILINMAGAN (qoldirilgan) ishlar, hal qilingan muammolar, o'rganilgan bilimlar, keyingi hafta nimani o'rganish kerak.\n\n${ctx}`;
 
-  const cloud = await tryCloudProviders(prompt).catch(() => null);
-  const ollamaHit = cloud ? null : await tryOllama(prompt).catch(() => null);
-  const text = cloud?.text ?? ollamaHit?.text;
-  const source: AiSource = cloud ? cloud.source : ollamaHit ? 'ollama' : 'fallback';
-  const model = cloud?.model ?? ollamaHit?.model;
+  const routed = await routeAi({ feature: 'weekly_coach', prompt, cloudFields: ['task ID', 'task nomi', 'priority', 'notes parchasi', 'standup soni'] });
+  const text = routed.text;
+  const source: AiSource = routed.source;
+  const model = routed.model;
   if (!text) return null;
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) return null;
@@ -333,23 +308,15 @@ export function parseRawAiConversation(text: string): ParsedAiIngestion {
 export async function callAi(
   prompt: string,
   system = '',
-  preferredProvider?: CloudProviderId | 'ollama',
+  _preferredProvider?: CloudProviderId | 'ollama',
 ): Promise<{ text: string; source: AiSource; model?: string }> {
-  if (preferredProvider && preferredProvider !== 'ollama') {
-    const hit = await trySingleProvider(preferredProvider, prompt, system);
-    if (hit) return { text: hit.text, source: hit.source, model: hit.model };
-  } else if (preferredProvider === 'ollama') {
-    const hit = await tryOllama(system ? `${system}\n\n${prompt}` : prompt);
-    if (hit) return { text: hit.text, source: 'ollama', model: hit.model };
-  }
-
-  // Fallback to active cloud providers
-  const cloud = await tryCloudProviders(prompt, system);
-  if (cloud) return { text: cloud.text, source: cloud.source, model: cloud.model };
-
-  // Fallback to local Ollama
-  const ollama = await tryOllama(system ? `${system}\n\n${prompt}` : prompt);
-  if (ollama) return { text: ollama.text, source: 'ollama', model: ollama.model };
+  const routed = await routeAi({
+    feature: 'general',
+    prompt,
+    system,
+    cloudFields: ['foydalanuvchi prompti', 'funksiya konteksti'],
+  });
+  if (routed.text) return { text: routed.text, source: routed.source, model: routed.model };
 
   return {
     text: "AI javobi olib bo'lmadi. Iltimos, Sozlamalardan (AI Provayderlar) API kalitingiz kiritilganini yoki mahalliy Ollama ishlab turganini tekshiring.",

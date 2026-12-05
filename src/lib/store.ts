@@ -3351,11 +3351,13 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
 
   addTask: (t) => {
     const remaining = get().tasks.filter((x) => x.id !== t.id);
-    const updated = [t, ...remaining];
+    const nextNumber = t.task_number ?? (get().tasks.reduce((max, item) => Math.max(max, item.task_number ?? 0), 0) + 1);
+    const task = { ...t, task_number: nextNumber };
+    const updated = [task, ...remaining];
     saveStoredTasks(updated);
     set({ tasks: updated, selectedTaskId: t.id, prompts: [] });
     if (get().dbMode === 'sqlite') {
-      insertTask(t).catch((e) => console.warn('Failed to insert task to SQLite:', e));
+      insertTask(task).catch((e) => console.warn('Failed to insert task to SQLite:', e));
     }
   },
 
