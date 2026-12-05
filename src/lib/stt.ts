@@ -27,7 +27,16 @@ export async function rubaiStatus(): Promise<SttStatus | null> {
   }
 }
 
-/** Download RubaiSTT model (~140MB) via Tauri into ~/.cognidev/models/ */
+export interface ModelDownloadProgress {
+  percent: number;
+  downloadedBytes: number;
+  totalBytes?: number;
+  speedBytesPerSec: number;
+  etaSeconds?: number;
+  status: 'downloading' | 'cancelled' | 'hash_mismatch' | 'complete';
+}
+
+/** Download RubaiSTT model via Tauri into ~/.cognidev/models/. */
 export async function downloadRubaiModel(): Promise<{ ok: boolean; message: string }> {
   if (!isTauri) {
     return { ok: false, message: 'Faqat Tauri desktop ilovasida ishlaydi' };
@@ -41,6 +50,10 @@ export async function downloadRubaiModel(): Promise<{ ok: boolean; message: stri
       message: typeof err === 'string' ? err : err?.message || 'Modelni yuklab olishda xatolik yuz berdi',
     };
   }
+}
+
+export async function cancelRubaiModelDownload(): Promise<void> {
+  if (isTauri) await invoke('cancel_rubai_model_download');
 }
 
 /** Pick a MediaRecorder mime the current webview supports (Safari needs mp4). */

@@ -41,6 +41,8 @@ import { checkAppUpdate } from '../lib/updater';
 import { fetchGitRepoInfo } from '../lib/git';
 import FocusTimerPill from './FocusTimerPill';
 import { useFocusStore } from '../lib/focusStore';
+import { listen } from '@tauri-apps/api/event';
+import { cancelRubaiModelDownload, type ModelDownloadProgress } from '../lib/stt';
 
 // Lazy-loaded dialogs & modals on-demand:
 const TaskModal = lazy(() => import('./TaskModal'));
@@ -674,6 +676,13 @@ function SttStatusRow() {
   const [ok, setOk] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadMsg, setDownloadMsg] = useState<string | null>(null);
+  const [progress, setProgress] = useState<ModelDownloadProgress | null>(null);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<ModelDownloadProgress>('stt_model_download_progress', (event) => setProgress(event.payload)).then((cleanup) => { unlisten = cleanup; }).catch(() => {});
+    return () => { unlisten?.(); };
+  }, []);
 
   const check = () => {
     rubaiStatus()
@@ -699,7 +708,8 @@ function SttStatusRow() {
   const handleDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
     setDownloading(true);
-    setDownloadMsg('Model yuklanmoqda (~140MB)...');
+    setProgress(null);
+    setDownloadMsg('Model yuklanmoqda...');
     try {
       const res = await downloadRubaiModel();
       if (res.ok) {
@@ -728,17 +738,21 @@ function SttStatusRow() {
         {!ok && isTauri && (
           <button
             type="button"
-            onClick={handleDownload}
-            disabled={downloading}
-            className="shrink-0 rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-medium text-cyan-300 hover:bg-cyan-500/30 disabled:opacity-50 transition"
+            onClick={downloading ? async (event) => { event.stopPropagation(); await cancelRubaiModelDownload(); } : handleDownload}
+            disabled={false}
+            className="shrink-0 rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-medium text-cyan-300 hover:bg-cyan-500/30 transition"
           >
-            {downloading ? 'Yuklanmoqda…' : '📥 Yuklash (~140MB)'}
+            {downloading ? 'Bekor qilish' : '📥 Yuklash'}
           </button>
         )}
       </div>
-      {downloadMsg && (
-        <span className="font-mono text-[9px] text-cyan-400/90">{downloadMsg}</span>
+      {downloading && progress && (
+        <div className="space-y-0.5">
+          <div className="h-1 overflow-hidden rounded bg-white/10"><div className="h-full bg-cyan-400 transition-all" style={{ width: `${Math.min(100, progress.percent)}%` }} /></div>
+          <span className="font-mono text-[9px] text-cyan-400/90">{progress.percent.toFixed(1)}% · {(progress.speedBytesPerSec / 1024 / 1024).toFixed(2)} MB/s · ETA {progress.etaSeconds ?? '—'}s</span>
+        </div>
       )}
+      {downloadMsg && <span className="font-mono text-[9px] text-cyan-400/90">{downloadMsg}</span>}
     </div>
   );
 }

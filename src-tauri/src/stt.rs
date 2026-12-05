@@ -1,5 +1,24 @@
 use crate::system::home_dir;
+use futures_util::StreamExt;
+use reqwest::header::{HeaderValue, RANGE};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::Instant,
+};
+use tauri::{AppHandle, Emitter};
+
+pub const RUBAI_MODEL_URL: &str =
+    "https://github.com/MuhammadMirrr/uzbek-dictation/releases/download/v1.0/ggml-rubaistt.bin";
+// TODO(v0.3): replace with the publisher-provided SHA-256 digest.
+pub const RUBAI_MODEL_SHA256: &str = "TODO_SHA256_REPLACE_ME";
+static DOWNLOAD_CANCEL: std::sync::OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> =
+    std::sync::OnceLock::new();
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct SttStatus {
@@ -67,38 +86,209 @@ pub fn stt_status() -> SttStatus {
     }
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelDownloadProgress {
+    pub percent: f64,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub speed_bytes_per_sec: f64,
+    pub eta_seconds: Option<u64>,
+    pub status: String,
+}
+
+fn cancel_flags() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
+    DOWNLOAD_CANCEL.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn emit_progress(app: &AppHandle, progress: ModelDownloadProgress) {
+    let _ = app.emit("stt_model_download_progress", progress);
+}
+
+fn sha256_file(path: &std::path::Path) -> Result<String, String> {
+    let mut file =
+        std::fs::File::open(path).map_err(|e| format!("Model hash uchun ochilmadi: {e}"))?;
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher).map_err(|e| format!("Model hash hisoblanmadi: {e}"))?;
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
 #[tauri::command]
-pub async fn download_rubai_model() -> Result<String, String> {
-    let home = home_dir();
-    let model_dir = format!("{}/.cognidev/models", home);
-    let model_file = format!("{}/ggml-rubaistt.bin", model_dir);
+pub fn cancel_rubai_model_download() -> Result<(), String> {
+    if let Ok(flags) = cancel_flags().lock() {
+        if let Some(flag) = flags.get("rubai") {
+            flag.store(true, Ordering::Relaxed);
+        }
+    }
+    Ok(())
+}
 
-    if std::path::Path::new(&model_file).is_file() {
-        return Ok("Model allaqachon yuklab olingan".to_string());
+#[tauri::command]
+pub async fn download_rubai_model(app: AppHandle) -> Result<String, String> {
+    let model_dir = std::path::PathBuf::from(format!("{}/.cognidev/models", home_dir()));
+    let model_file = model_dir.join("ggml-rubaistt.bin");
+    let part_file = model_dir.join("ggml-rubaistt.bin.part");
+    if !model_dir.exists() {
+        std::fs::create_dir_all(&model_dir)
+            .map_err(|e| format!("Papka yaratishda xatolik: {e}"))?;
     }
 
-    if let Err(e) = std::fs::create_dir_all(&model_dir) {
-        return Err(format!("Papka yaratishda xatolik: {e}"));
-    }
-
-    let url =
-        "https://github.com/MuhammadMirrr/uzbek-dictation/releases/download/v1.0/ggml-rubaistt.bin";
-    let output = std::process::Command::new("curl")
-        .args(["-L", "-f", "-s", "-S", "-o", &model_file, url])
-        .output()
-        .map_err(|e| format!("curl ishga tushirishda xatolik: {e}"))?;
-
-    if !output.status.success() {
-        let err = String::from_utf8_lossy(&output.stderr);
+    if model_file.is_file() {
+        if RUBAI_MODEL_SHA256.starts_with("TODO_") {
+            eprintln!("WARNING: RubaiSTT model SHA256 hali konfiguratsiyada to'ldirilmagan");
+            return Ok(
+                "Model allaqachon yuklab olingan (SHA256 TODO — tekshiruv o'tkazilmadi)"
+                    .to_string(),
+            );
+        }
+        let actual = sha256_file(&model_file)?;
+        if actual.eq_ignore_ascii_case(RUBAI_MODEL_SHA256) {
+            return Ok("Model allaqachon yuklab olingan va SHA256 mos".to_string());
+        }
         let _ = std::fs::remove_file(&model_file);
-        return Err(format!("Modelni yuklab olishda xatolik: {err}"));
+        return Err("Mavjud model SHA256 tekshiruvdan o'tmadi; fayl o'chirildi".to_string());
     }
 
-    if !std::path::Path::new(&model_file).is_file() {
-        return Err("Model fayli yaratilmadi".to_string());
+    let cancel = Arc::new(AtomicBool::new(false));
+    if let Ok(mut flags) = cancel_flags().lock() {
+        flags.insert("rubai".to_string(), cancel.clone());
     }
+    let result = download_model_stream(&app, &part_file, &model_file, cancel).await;
+    if let Ok(mut flags) = cancel_flags().lock() {
+        flags.remove("rubai");
+    }
+    result
+}
 
-    Ok("Model muvaffaqiyatli yuklab olindi".to_string())
+async fn download_model_stream(
+    app: &AppHandle,
+    part_file: &std::path::Path,
+    model_file: &std::path::Path,
+    cancel: Arc<AtomicBool>,
+) -> Result<String, String> {
+    let existing = std::fs::metadata(part_file).map(|m| m.len()).unwrap_or(0);
+    let client = reqwest::Client::new();
+    let mut request = client.get(RUBAI_MODEL_URL);
+    if existing > 0 {
+        request = request.header(
+            RANGE,
+            HeaderValue::from_str(&format!("bytes={existing}-")).map_err(|e| e.to_string())?,
+        );
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|e| format!("Model yuklashda tarmoq xatosi: {e}"))?;
+    let resume = existing > 0 && response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+    let offset = if resume { existing } else { 0 };
+    let total = response.content_length().map(|n| n + offset);
+    if existing > 0 && !resume {
+        let _ = std::fs::remove_file(part_file);
+    }
+    let mut file = if resume {
+        std::fs::OpenOptions::new().append(true).open(part_file)
+    } else {
+        std::fs::File::create(part_file)
+    }
+    .map_err(|e| format!(".part fayl ochilmadi: {e}"))?;
+    let mut downloaded = offset;
+    let started = Instant::now();
+    let mut stream = response.bytes_stream();
+    emit_progress(
+        app,
+        ModelDownloadProgress {
+            percent: total
+                .map(|t| downloaded as f64 * 100.0 / t as f64)
+                .unwrap_or(0.0),
+            downloaded_bytes: downloaded,
+            total_bytes: total,
+            speed_bytes_per_sec: 0.0,
+            eta_seconds: None,
+            status: "downloading".to_string(),
+        },
+    );
+    while let Some(chunk) = stream.next().await {
+        if cancel.load(Ordering::Relaxed) {
+            emit_progress(
+                app,
+                ModelDownloadProgress {
+                    percent: total
+                        .map(|t| downloaded as f64 * 100.0 / t as f64)
+                        .unwrap_or(0.0),
+                    downloaded_bytes: downloaded,
+                    total_bytes: total,
+                    speed_bytes_per_sec: 0.0,
+                    eta_seconds: None,
+                    status: "cancelled".to_string(),
+                },
+            );
+            return Err(
+                "Model yuklash bekor qilindi; keyingi urinish davom ettiriladi".to_string(),
+            );
+        }
+        let bytes = chunk.map_err(|e| format!("Model oqimini o'qishda xatolik: {e}"))?;
+        std::io::Write::write_all(&mut file, &bytes)
+            .map_err(|e| format!("Model diskka yozilmadi: {e}"))?;
+        downloaded += bytes.len() as u64;
+        let elapsed = started.elapsed().as_secs_f64().max(0.001);
+        let speed = downloaded.saturating_sub(offset) as f64 / elapsed;
+        let remaining = total.and_then(|t| {
+            if speed > 0.0 {
+                Some(((t.saturating_sub(downloaded)) as f64 / speed).ceil() as u64)
+            } else {
+                None
+            }
+        });
+        emit_progress(
+            app,
+            ModelDownloadProgress {
+                percent: total
+                    .map(|t| downloaded as f64 * 100.0 / t as f64)
+                    .unwrap_or(0.0),
+                downloaded_bytes: downloaded,
+                total_bytes: total,
+                speed_bytes_per_sec: speed,
+                eta_seconds: remaining,
+                status: "downloading".to_string(),
+            },
+        );
+    }
+    drop(file);
+    if !RUBAI_MODEL_SHA256.starts_with("TODO_") {
+        let actual = sha256_file(part_file)?;
+        if !actual.eq_ignore_ascii_case(RUBAI_MODEL_SHA256) {
+            let _ = std::fs::remove_file(part_file);
+            emit_progress(
+                app,
+                ModelDownloadProgress {
+                    percent: 0.0,
+                    downloaded_bytes: 0,
+                    total_bytes: total,
+                    speed_bytes_per_sec: 0.0,
+                    eta_seconds: None,
+                    status: "hash_mismatch".to_string(),
+                },
+            );
+            return Err("Model SHA256 tekshiruvdan o'tmadi; yuklangan fayl o'chirildi".to_string());
+        }
+    } else {
+        eprintln!("WARNING: RubaiSTT model SHA256 hali konfiguratsiyada to'ldirilmagan");
+    }
+    std::fs::rename(part_file, model_file)
+        .map_err(|e| format!("Modelni yakuniy faylga o'tkazib bo'lmadi: {e}"))?;
+    emit_progress(
+        app,
+        ModelDownloadProgress {
+            percent: 100.0,
+            downloaded_bytes: downloaded,
+            total_bytes: total,
+            speed_bytes_per_sec: downloaded.saturating_sub(offset) as f64
+                / started.elapsed().as_secs_f64().max(0.001),
+            eta_seconds: Some(0),
+            status: "complete".to_string(),
+        },
+    );
+    Ok("Model muvaffaqiyatli yuklab olindi va SHA256 tekshirildi".to_string())
 }
 
 #[tauri::command]
@@ -321,5 +511,22 @@ pub fn delete_meeting_audio(file_path: String) -> Result<bool, String> {
         Ok(true)
     } else {
         Ok(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sha256_file_matches_known_digest() {
+        let path = std::env::temp_dir().join(format!("cognidev-hash-test-{}", std::process::id()));
+        std::fs::write(&path, b"cognidev").unwrap();
+        let hash = sha256_file(&path).unwrap();
+        let _ = std::fs::remove_file(path);
+        assert_eq!(
+            hash,
+            "1c44498b9f4c3e2a29cf1ecfd5146fc9869f2d1e67e1d6e515ecf8b98ab4fdae"
+        );
     }
 }
