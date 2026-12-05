@@ -2,6 +2,39 @@ export type WorkspaceType = 'personal' | 'team';
 export type TaskStatus = 'backlog' | 'active' | 'in_review' | 'completed' | 'blocker';
 export type TaskPriority = 'P0 Blocker' | 'Critical' | 'High Priority' | 'Normal';
 export type RetroType = 'standup' | 'weekly_retro';
+export type StandupKind = 'morning' | 'midday' | 'evening' | 'custom';
+export type StandupSessionStatus = 'draft' | 'saved';
+export type StandupSource = 'voice' | 'text' | 'auto';
+
+export interface StandupSession {
+  id: string;
+  kind: StandupKind;
+  date: string;
+  status: StandupSessionStatus;
+  tasks_done: string[];
+  tasks_planned: string[];
+  blockers: string[];
+  notes: string;
+  transcript?: string;
+  source: StandupSource;
+  checklist_done?: number;
+  checklist_total?: number;
+  checklist_streak?: number;
+  created_at: string;
+}
+
+export interface StandupScheduleEntry {
+  enabled: boolean;
+  time: string;
+  weekdays: number[];
+  snooze_until?: string | null;
+}
+
+export interface StandupSettings {
+  morning: StandupScheduleEntry;
+  midday: StandupScheduleEntry;
+  evening: StandupScheduleEntry;
+}
 
 export interface Workspace {
   id: string;
@@ -304,6 +337,7 @@ export interface LearningGoal {
   purpose: string;
   status: 'active' | 'paused' | 'completed';
   progress: number;
+  progress_mode?: 'auto' | 'manual';
   created_at: string;
   updated_at: string;
 }

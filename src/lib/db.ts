@@ -11,6 +11,8 @@ import type {
   RoadmapItem,
   LearningLog,
   LearningGoal,
+  StandupSession,
+  StandupSettings,
   ProjectIdea,
   ScheduledReminder,
   MeetingItem,
@@ -173,7 +175,40 @@ CREATE TABLE IF NOT EXISTS learning_goals (
     purpose TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'active',
     progress INTEGER NOT NULL DEFAULT 0,
+    progress_mode TEXT NOT NULL DEFAULT 'manual',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS standup_sessions (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    date TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'saved',
+    tasks_done TEXT NOT NULL DEFAULT '[]',
+    tasks_planned TEXT NOT NULL DEFAULT '[]',
+    blockers TEXT NOT NULL DEFAULT '[]',
+    notes TEXT NOT NULL DEFAULT '',
+    transcript TEXT,
+    source TEXT NOT NULL DEFAULT 'auto',
+    checklist_done INTEGER,
+    checklist_total INTEGER,
+    checklist_streak INTEGER,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS standup_settings (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    morning_enabled INTEGER NOT NULL DEFAULT 1,
+    morning_time TEXT NOT NULL DEFAULT '10:00',
+    morning_weekdays TEXT NOT NULL DEFAULT '[1,2,3,4,5,6,7]',
+    morning_snooze_until TEXT,
+    midday_enabled INTEGER NOT NULL DEFAULT 1,
+    midday_time TEXT NOT NULL DEFAULT '14:00',
+    midday_weekdays TEXT NOT NULL DEFAULT '[1,2,3,4,5,6,7]',
+    midday_snooze_until TEXT,
+    evening_enabled INTEGER NOT NULL DEFAULT 1,
+    evening_time TEXT NOT NULL DEFAULT '22:00',
+    evening_weekdays TEXT NOT NULL DEFAULT '[1,2,3,4,5,6,7]',
+    evening_snooze_until TEXT,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS project_ideas (
@@ -532,6 +567,9 @@ export interface VaultDump {
   learningLogs?: LearningLog[];
   projectIdeas?: ProjectIdea[];
   scheduledReminders?: ScheduledReminder[];
+  standupSessions?: StandupSession[];
+  standupSettings?: StandupSettings;
+  learningGoals?: LearningGoal[];
   teamGroups?: TeamGroup[];
   userProfile?: UserProfile;
 }
@@ -551,6 +589,8 @@ export async function dumpDatabase(): Promise<VaultDump> {
     scheduledReminders,
     meetings,
     scheduleBlocks,
+    standupSessions,
+    learningGoals,
   ] = await Promise.all([
     db.select<Workspace[]>('SELECT * FROM workspaces').catch(() => []),
     db.select<Task[]>('SELECT * FROM tasks').catch(() => []),
@@ -564,6 +604,8 @@ export async function dumpDatabase(): Promise<VaultDump> {
     fetchReminders().catch(() => []),
     fetchMeetings().catch(() => []),
     fetchScheduleBlocks().catch(() => []),
+    fetchStandupSessions().catch(() => []),
+    fetchLearningGoals().catch(() => []),
   ]);
 
   return {
@@ -582,6 +624,8 @@ export async function dumpDatabase(): Promise<VaultDump> {
     learningLogs,
     projectIdeas,
     scheduledReminders,
+    standupSessions,
+    learningGoals,
   };
 }
 
@@ -627,6 +671,13 @@ export async function restoreDatabase(d: VaultDump): Promise<void> {
       await upsertScheduleBlock(b);
     }
   }
+  if (Array.isArray(d.learningGoals)) {
+    for (const goal of d.learningGoals) await upsertLearningGoal(goal);
+  }
+  if (Array.isArray(d.standupSessions)) {
+    for (const session of d.standupSessions) await upsertStandupSession(session);
+  }
+  if (d.standupSettings) await upsertStandupSettings(d.standupSettings);
 }
 
 export async function upsertResolution(taskId: string, markdown: string, checklistJson: string): Promise<void> {
@@ -887,9 +938,46 @@ export async function fetchLearningGoals(): Promise<LearningGoal[]> {
 
 export async function upsertLearningGoal(goal: LearningGoal): Promise<void> {
   const db = await getDb();
-  await db.execute(`INSERT INTO learning_goals (id,title,purpose,status,progress,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7)
-    ON CONFLICT(id) DO UPDATE SET title=excluded.title,purpose=excluded.purpose,status=excluded.status,progress=excluded.progress,updated_at=excluded.updated_at`,
-    [goal.id, goal.title, goal.purpose, goal.status, goal.progress, goal.created_at, goal.updated_at]);
+  await db.execute(`INSERT INTO learning_goals (id,title,purpose,status,progress,progress_mode,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+    ON CONFLICT(id) DO UPDATE SET title=excluded.title,purpose=excluded.purpose,status=excluded.status,progress=excluded.progress,progress_mode=excluded.progress_mode,updated_at=excluded.updated_at`,
+    [goal.id, goal.title, goal.purpose, goal.status, goal.progress, goal.progress_mode ?? 'manual', goal.created_at, goal.updated_at]);
+}
+
+export async function fetchStandupSessions(): Promise<StandupSession[]> {
+  const db = await getDb();
+  const rows = await db.select<Array<Record<string, unknown>>>('SELECT * FROM standup_sessions ORDER BY created_at DESC').catch(() => []);
+  return rows.map((row) => ({
+    id: String(row.id), kind: row.kind as StandupSession['kind'], date: String(row.date), status: row.status as StandupSession['status'],
+    tasks_done: JSON.parse(String(row.tasks_done || '[]')), tasks_planned: JSON.parse(String(row.tasks_planned || '[]')),
+    blockers: JSON.parse(String(row.blockers || '[]')), notes: String(row.notes || ''), transcript: row.transcript ? String(row.transcript) : undefined,
+    source: row.source as StandupSession['source'], checklist_done: row.checklist_done as number | undefined,
+    checklist_total: row.checklist_total as number | undefined, checklist_streak: row.checklist_streak as number | undefined, created_at: String(row.created_at),
+  }));
+}
+
+export async function upsertStandupSession(session: StandupSession): Promise<void> {
+  const db = await getDb();
+  await db.execute(`INSERT INTO standup_sessions (id,kind,date,status,tasks_done,tasks_planned,blockers,notes,transcript,source,checklist_done,checklist_total,checklist_streak,created_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+    ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,date=excluded.date,status=excluded.status,tasks_done=excluded.tasks_done,tasks_planned=excluded.tasks_planned,blockers=excluded.blockers,notes=excluded.notes,transcript=excluded.transcript,source=excluded.source,checklist_done=excluded.checklist_done,checklist_total=excluded.checklist_total,checklist_streak=excluded.checklist_streak`,
+    [session.id, session.kind, session.date, session.status, JSON.stringify(session.tasks_done), JSON.stringify(session.tasks_planned), JSON.stringify(session.blockers), session.notes, session.transcript ?? null, session.source, session.checklist_done ?? null, session.checklist_total ?? null, session.checklist_streak ?? null, session.created_at]);
+}
+
+export async function fetchStandupSettings(): Promise<StandupSettings | null> {
+  const db = await getDb();
+  const rows = await db.select<Array<Record<string, unknown>>>('SELECT * FROM standup_settings WHERE id = 1').catch(() => []);
+  const row = rows[0];
+  if (!row) return null;
+  const entry = (prefix: 'morning' | 'midday' | 'evening') => ({ enabled: Boolean(row[`${prefix}_enabled`]), time: String(row[`${prefix}_time`]), weekdays: JSON.parse(String(row[`${prefix}_weekdays`] || '[]')), snooze_until: row[`${prefix}_snooze_until`] ? String(row[`${prefix}_snooze_until`]) : null });
+  return { morning: entry('morning'), midday: entry('midday'), evening: entry('evening') };
+}
+
+export async function upsertStandupSettings(settings: StandupSettings): Promise<void> {
+  const db = await getDb();
+  await db.execute(`INSERT INTO standup_settings (id,morning_enabled,morning_time,morning_weekdays,morning_snooze_until,midday_enabled,midday_time,midday_weekdays,midday_snooze_until,evening_enabled,evening_time,evening_weekdays,evening_snooze_until,updated_at)
+    VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,CURRENT_TIMESTAMP)
+    ON CONFLICT(id) DO UPDATE SET morning_enabled=excluded.morning_enabled,morning_time=excluded.morning_time,morning_weekdays=excluded.morning_weekdays,morning_snooze_until=excluded.morning_snooze_until,midday_enabled=excluded.midday_enabled,midday_time=excluded.midday_time,midday_weekdays=excluded.midday_weekdays,midday_snooze_until=excluded.midday_snooze_until,evening_enabled=excluded.evening_enabled,evening_time=excluded.evening_time,evening_weekdays=excluded.evening_weekdays,evening_snooze_until=excluded.evening_snooze_until,updated_at=CURRENT_TIMESTAMP`,
+    [settings.morning.enabled ? 1 : 0, settings.morning.time, JSON.stringify(settings.morning.weekdays), settings.morning.snooze_until ?? null, settings.midday.enabled ? 1 : 0, settings.midday.time, JSON.stringify(settings.midday.weekdays), settings.midday.snooze_until ?? null, settings.evening.enabled ? 1 : 0, settings.evening.time, JSON.stringify(settings.evening.weekdays), settings.evening.snooze_until ?? null]);
 }
 
 export async function fetchProjectIdeas(workspaceId?: string): Promise<ProjectIdea[]> {

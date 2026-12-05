@@ -31,6 +31,9 @@ import type {
   FlashcardItem,
   Retrospective,
   VoiceStandupSession,
+  StandupSession,
+  StandupSettings,
+  StandupKind,
 } from './types';
 import {
   DEFAULT_CHECKLISTS,
@@ -106,6 +109,10 @@ import {
   fetchTelegramSettings,
   upsertTelegramSettings,
   type VaultDump,
+  fetchStandupSessions,
+  upsertStandupSession,
+  fetchStandupSettings,
+  upsertStandupSettings,
 } from './db';
 import { deleteMeetingAudio } from './audioDb';
 import { parseRoadmapMarkdown } from './roadmapParser';
@@ -113,6 +120,7 @@ import { analyzeBlockers, generateStandup, generateWeeklyCoachReview, callAi, ty
 import { isTauri } from './vault';
 import { migrateProjectIdeasToTasks, migrateDevLinksToNotes, type MigratedTask } from './simplificationMigrations';
 import { ensureRoadmapLearningGoals } from './roadmapGoals';
+import { DEFAULT_STANDUP_SETTINGS, buildDeterministicStandupDraft, calculateLearningGoalProgress } from './standup';
 import type { AiSource, CloudProviderId } from './providers';
 import {
   playNotificationSound,
@@ -146,6 +154,7 @@ import {
   type MorningVoiceStandupResult,
   type EveningVoiceStandupResult,
 } from './voiceStandup';
+
 import {
   fetchGitRepoInfo,
   syncTasksWithGitCommits,
@@ -159,6 +168,12 @@ import {
   contextSwitchTracker,
   type ContextSwitchReport,
 } from './contextSwitching';
+
+function stageToStandupKind(stage: DailyRoutineStage | undefined): StandupKind {
+  if (stage === 'midday_14') return 'midday';
+  if (stage === 'evening_22') return 'evening';
+  return 'morning';
+}
 
 export type SortOrder = 'newest' | 'oldest' | 'priority' | 'title';
 
@@ -362,6 +377,22 @@ export function saveStoredRetrospectives(retros: Retrospective[]) {
   } catch {}
 }
 
+export function loadStoredStandupSessions(): StandupSession[] {
+  try {
+    const raw = localStorage.getItem('cognidev_standup_sessions_v1');
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+export function loadStoredStandupSettings(): StandupSettings {
+  try {
+    const raw = localStorage.getItem('cognidev_standup_settings_v1');
+    if (raw) return { ...DEFAULT_STANDUP_SETTINGS, ...JSON.parse(raw) };
+  } catch {}
+  return DEFAULT_STANDUP_SETTINGS;
+}
+
 /** Fire-and-forget write-through of a task's note + checklist with dual persistence. */
 function persistResolution(taskId: string) {
   const { dbMode, notes, checklists } = useSynapse.getState();
@@ -397,6 +428,8 @@ interface SynapseState {
   standupSource: AiSource | null;
   hudMessage: string | null;
   showStandupModal: boolean;
+  standupSessions: StandupSession[];
+  standupSettings: StandupSettings;
   showTaskModal: boolean;
   showChatModal: boolean;
   showProvidersModal: boolean;
@@ -427,7 +460,7 @@ interface SynapseState {
   // Lightweight Learning Goals; legacy roadmaps/logs remain readable
   learningGoals: LearningGoal[];
   createLearningGoal: (title: string, purpose: string, id?: string) => Promise<string>;
-  updateLearningGoal: (id: string, patch: Partial<Pick<LearningGoal, 'title' | 'purpose' | 'status' | 'progress'>>) => Promise<void>;
+  updateLearningGoal: (id: string, patch: Partial<Pick<LearningGoal, 'title' | 'purpose' | 'status' | 'progress' | 'progress_mode'>>) => Promise<void>;
   // Legacy Roadmaps & Learning logs
   roadmaps: RoadmapItem[];
   selectedRoadmapId: string | null;
@@ -624,6 +657,9 @@ interface SynapseState {
   triggerStandup: () => Promise<void>;
   syncGitTasks: () => Promise<{ completedTasks: Task[]; matchedCommits: string[] }>;
   generateGitStandup: () => Promise<void>;
+  saveStandupSession: (session: StandupSession) => Promise<void>;
+  updateStandupSettings: (settings: StandupSettings) => Promise<void>;
+  createDeterministicStandupDraft: () => Promise<void>;
 }
 
 let schedulerIntervalId: ReturnType<typeof setInterval> | null = null;
@@ -753,6 +789,29 @@ function ensureSchedulerStarted(
         telegramConfig: currentState.telegramConfig,
         soundEnabled: currentState.soundEnabled,
         userName: currentState.userProfile?.full_name || 'Muhandis',
+        standupSettings: currentState.standupSettings,
+        onAutoDraft: (stage, content) => {
+          const today = new Date().toISOString().slice(0, 10);
+          const checklistTotal = currentState.habits.length;
+          const checklistDone = currentState.habits.filter((habit) => habit.history[today]).length;
+          const checklistStreak = currentState.habits.reduce((max, habit) => Math.max(max, habit.streak || 0), 0);
+          const session: StandupSession = {
+            id: `auto-${today}-${stage}`,
+            kind: stage === 'morning_10' ? 'morning' : stage === 'midday_14' ? 'midday' : 'evening',
+            date: today,
+            status: 'draft',
+            tasks_done: currentState.tasks.filter((task) => task.status === 'completed').map((task) => task.title),
+            tasks_planned: currentState.tasks.filter((task) => task.status === 'active' || task.status === 'in_review').map((task) => task.title),
+            blockers: currentState.tasks.filter((task) => task.status === 'blocker' || task.priority === 'P0 Blocker').map((task) => task.title),
+            notes: content,
+            source: 'auto',
+            checklist_done: checklistDone,
+            checklist_total: checklistTotal,
+            checklist_streak: checklistStreak,
+            created_at: new Date().toISOString(),
+          };
+          currentState.saveStandupSession(session).catch(() => {});
+        },
         onAlertBanner: (bannerTitle, bannerBody, stage) => {
           setState({
             activeAlertReminder: {
@@ -820,6 +879,8 @@ export const useSynapse = create<SynapseState>((set, get) => ({
   prompts: DEFAULT_PROMPTS,
   standup: null,
   standupSource: null,
+  standupSessions: loadStoredStandupSessions(),
+  standupSettings: loadStoredStandupSettings(),
   hudMessage: null,
   showStandupModal: false,
   showTaskModal: false,
@@ -897,7 +958,7 @@ export const useSynapse = create<SynapseState>((set, get) => ({
   })(),
   createLearningGoal: async (title, purpose, requestedId) => {
     const now = new Date().toISOString();
-    const goal: LearningGoal = { id: requestedId ?? uid('goal'), title, purpose, status: 'active', progress: 0, created_at: now, updated_at: now };
+    const goal: LearningGoal = { id: requestedId ?? uid('goal'), title, purpose, status: 'active', progress: 0, progress_mode: 'manual', created_at: now, updated_at: now };
     const goals = [...get().learningGoals, goal];
     localStorage.setItem('cognidev_learning_goals_v1', JSON.stringify(goals));
     set({ learningGoals: goals });
@@ -1366,6 +1427,21 @@ export const useSynapse = create<SynapseState>((set, get) => ({
       state.addTask(newTask);
     }
 
+    const kind = stageToStandupKind(state.activeVoiceStandup?.stage);
+    await state.saveStandupSession({
+      id: `voice-${kind}-${new Date().toISOString().slice(0, 10)}`,
+      kind,
+      date: new Date().toISOString().slice(0, 10),
+      status: 'saved',
+      tasks_done: [],
+      tasks_planned: res.tasks.map((task) => task.title),
+      blockers: [],
+      notes: res.spokenReply || transcript,
+      transcript,
+      source: 'voice',
+      created_at: now,
+    });
+
     if (res.spokenReply) {
       speakVoiceReminder(res.spokenReply).catch(() => {});
     }
@@ -1405,6 +1481,29 @@ export const useSynapse = create<SynapseState>((set, get) => ({
       created_at: new Date().toISOString(),
     };
     await state.addRetrospective(newRetro);
+
+    const todayTasks = state.tasks;
+    const completedTasks = todayTasks.filter((task) => task.status === 'completed').map((task) => task.title);
+    const plannedTasks = todayTasks.filter((task) => task.status !== 'completed').map((task) => task.title);
+    const checklistTotal = state.habits.length;
+    const checklistDone = state.habits.filter((habit) => habit.history[todayStr]).length;
+    const checklistStreak = state.habits.reduce((max, habit) => Math.max(max, habit.streak || 0), 0);
+    await state.saveStandupSession({
+      id: `voice-evening-${todayStr}`,
+      kind: 'evening',
+      date: todayStr,
+      status: 'saved',
+      tasks_done: completedTasks,
+      tasks_planned: plannedTasks,
+      blockers: res.retroBlock.blockersSummary ? [res.retroBlock.blockersSummary] : [],
+      notes: res.dailyLog.learned,
+      transcript,
+      source: 'voice',
+      checklist_done: checklistDone,
+      checklist_total: checklistTotal,
+      checklist_streak: checklistStreak,
+      created_at: new Date().toISOString(),
+    });
 
     if (res.spokenReply) {
       speakVoiceReminder(res.spokenReply).catch(() => {});
@@ -2565,6 +2664,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       rawChatMessages,
       rawTgSettings,
       rawRetrospectives,
+      rawStandupSessions,
+      rawStandupSettings,
     ] = await Promise.all([
       fetchWorkspaces().catch(() => []),
       fetchTasks().catch(() => []),
@@ -2582,6 +2683,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       fetchChatMessages(100).catch(() => []),
       fetchTelegramSettings().catch(() => ({ bot_token: '', allowed_user_ids: '', is_active: false, last_update_id: 0 })),
       fetchRetrospectives().catch(() => []),
+      fetchStandupSessions().catch(() => []),
+      fetchStandupSettings().catch(() => null),
     ]);
 
     // Hermes memories: if SQLite is empty, auto-sync and seed
@@ -2722,6 +2825,18 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       localStorage.setItem('cognidev_learning_goals_v1', JSON.stringify(learningGoals));
       for (const goal of learningGoals.slice(goalsBeforeRoadmapProjection.length)) upsertLearningGoal(goal).catch(() => {});
     }
+    learningGoals = learningGoals.map((goal) => {
+      const progress = calculateLearningGoalProgress(goal, tasks);
+      if (goal.progress_mode === 'auto' && progress !== goal.progress) {
+        const updated = { ...goal, progress, updated_at: new Date().toISOString() };
+        upsertLearningGoal(updated).catch(() => {});
+        return updated;
+      }
+      return { progress_mode: goal.progress_mode ?? 'manual', ...goal };
+    });
+    const standupSessions = rawStandupSessions.length ? rawStandupSessions : get().standupSessions;
+    const standupSettings = rawStandupSettings ?? get().standupSettings;
+    try { localStorage.setItem('cognidev_standup_sessions_v1', JSON.stringify(standupSessions)); localStorage.setItem('cognidev_standup_settings_v1', JSON.stringify(standupSettings)); } catch {}
 
     set({
       workspaces: ws.length ? ws : [DEFAULT_PERSONAL_WORKSPACE],
@@ -2736,6 +2851,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       selectedRoadmapId: get().selectedRoadmapId ?? roadmaps[0]?.id ?? null,
       learningLogs: rawLogs,
       learningGoals,
+      standupSessions,
+      standupSettings,
       projectIdeas,
       selectedIdeaId: get().selectedIdeaId ?? projectIdeas[0]?.id ?? null,
       reminders: rawReminders.length ? rawReminders : get().reminders,
@@ -2799,6 +2916,9 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
     const reminders = d.scheduledReminders ?? get().reminders;
     const userProfile = d.userProfile ?? get().userProfile;
     const groups = d.teamGroups ?? (d as any).groups ?? get().groups;
+    const standupSessions = d.standupSessions ?? get().standupSessions;
+    const standupSettings = d.standupSettings ?? get().standupSettings;
+    const learningGoals = d.learningGoals ?? get().learningGoals;
 
     try {
       saveStoredTasks(d.tasks);
@@ -2811,6 +2931,9 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       if (d.scheduleBlocks) localStorage.setItem('cognidev_schedule_blocks', JSON.stringify(d.scheduleBlocks));
       if (d.goals) localStorage.setItem('cognidev_goals', JSON.stringify(d.goals));
       if (d.habits) localStorage.setItem('cognidev_habits', JSON.stringify(d.habits));
+      if (d.standupSessions) localStorage.setItem('cognidev_standup_sessions_v1', JSON.stringify(d.standupSessions));
+      if (d.standupSettings) localStorage.setItem('cognidev_standup_settings_v1', JSON.stringify(d.standupSettings));
+      if (d.learningGoals) localStorage.setItem('cognidev_learning_goals_v1', JSON.stringify(d.learningGoals));
     } catch {}
 
     set({
@@ -2833,6 +2956,9 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       scheduleBlocks,
       goals,
       habits,
+      standupSessions,
+      standupSettings,
+      learningGoals,
       hudMessage: "Barcha ma'lumotlar zaxiradan muvaffaqiyatli tiklandi ✓",
     });
   },
@@ -2979,6 +3105,17 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
   },
 
   setStandup: (standup, standupSource) => set({ standup, standupSource }),
+  saveStandupSession: async (session) => {
+    const sessions = [session, ...get().standupSessions.filter((item) => item.id !== session.id)];
+    localStorage.setItem('cognidev_standup_sessions_v1', JSON.stringify(sessions));
+    set({ standupSessions: sessions });
+    if (get().dbMode === 'sqlite') await upsertStandupSession(session).catch(() => {});
+  },
+  updateStandupSettings: async (settings) => {
+    localStorage.setItem('cognidev_standup_settings_v1', JSON.stringify(settings));
+    set({ standupSettings: settings });
+    if (get().dbMode === 'sqlite') await upsertStandupSettings(settings).catch(() => {});
+  },
   setHud: (hudMessage) => set({ hudMessage }),
   setStandupModal: (showStandupModal) => set({ showStandupModal }),
   setTaskModal: (showTaskModal) => set({ showTaskModal }),
@@ -2993,7 +3130,7 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
     const { tasks, notes } = get();
     set({ hudMessage: "AI Haftalik tahlil va fidbek tuzilmoqda..." });
     try {
-      const insight = await generateWeeklyCoachReview(tasks, notes);
+      const insight = await generateWeeklyCoachReview(tasks, notes, get().standupSessions.length);
       set({
         weeklyCoach: insight,
         showWeeklyCoachModal: true,
@@ -3198,8 +3335,13 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
   setTaskLearningGoal: async (id, goalId) => {
     const tasks = get().tasks.map((task) => task.id === id ? { ...task, learning_goal_id: goalId, updated_at: new Date().toISOString() } : task);
     saveStoredTasks(tasks);
-    set({ tasks });
-    if (get().dbMode === 'sqlite') await updateTaskLearningGoal(id, goalId).catch(() => {});
+    const updatedLearningGoals = get().learningGoals.map((goal) => goal.progress_mode === 'auto' ? { ...goal, progress: calculateLearningGoalProgress(goal, tasks), updated_at: new Date().toISOString() } : goal);
+    localStorage.setItem('cognidev_learning_goals_v1', JSON.stringify(updatedLearningGoals));
+    set({ tasks, learningGoals: updatedLearningGoals });
+    if (get().dbMode === 'sqlite') {
+      await updateTaskLearningGoal(id, goalId).catch(() => {});
+      for (const goal of updatedLearningGoals.filter((item) => item.progress_mode === 'auto')) await upsertLearningGoal(goal).catch(() => {});
+    }
   },
 
   updateTaskStatus: (id, status) => {
@@ -3248,10 +3390,20 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       }
     }
 
+    const updatedLearningGoals = get().learningGoals.map((goal) => {
+      if (goal.progress_mode !== 'auto') return goal;
+      const progress = calculateLearningGoalProgress(goal, updatedTasks);
+      if (progress === goal.progress) return goal;
+      const updated = { ...goal, progress, updated_at: stamp };
+      upsertLearningGoal(updated).catch(() => {});
+      return updated;
+    });
+    localStorage.setItem('cognidev_learning_goals_v1', JSON.stringify(updatedLearningGoals));
     set({
       tasks: updatedTasks,
       meetings: updatedMeetings,
       roadmaps: updatedRoadmaps,
+      learningGoals: updatedLearningGoals,
       hudMessage: `${id} holati o'zgartirildi: ${status}`,
     });
 
@@ -3389,6 +3541,14 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       console.warn('[syncGitTasks] error:', err);
       return { completedTasks: [], matchedCommits: [] };
     }
+  },
+
+  createDeterministicStandupDraft: async () => {
+    const state = get();
+    const gitInfo = await fetchGitRepoInfo().catch(() => null);
+    const commits = (gitInfo?.recent_commits ?? []).map((commit) => ({ message: commit.message, hash: commit.hash, author: commit.author, authorEmail: commit.author_email }));
+    const content = buildDeterministicStandupDraft(state.tasks, state.learningGoals, commits, gitInfo?.user_email);
+    set({ standup: content, standupSource: 'fallback', showStandupModal: true });
   },
 
   generateGitStandup: async () => {
