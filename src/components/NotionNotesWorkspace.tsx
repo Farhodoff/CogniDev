@@ -23,6 +23,7 @@ import VoiceRecorderModal from './VoiceRecorderModal';
 import { useSynapse } from '../lib/store';
 import { enhanceNoteWithAi } from '../lib/ai';
 import { PROVIDERS, type CloudProviderId } from '../lib/providers';
+import type { NoteDoc } from '../lib/types';
 
 const EMOJI_OPTIONS = ['📝', '🐘', '🐍', '🚀', '💡', '🐛', '⚡', '⚙️', '🦀', '🐳', '🧠', '📚', '🎯', '🛠️', '💎', '🔥'];
 
@@ -71,16 +72,7 @@ export default function NotionNotesWorkspace() {
   }, [meetings, currentNote]);
 
   // Filtered notes with deferred search to avoid main thread stutters
-  const filteredNotes = useMemo(() => {
-    const q = deferredSearch.toLowerCase().trim();
-    if (!q) return notesDocs;
-    return notesDocs.filter(
-      (n) =>
-        n.title.toLowerCase().includes(q) ||
-        n.content.toLowerCase().includes(q) ||
-        n.tags.some((t) => t.toLowerCase().includes(q)),
-    );
-  }, [notesDocs, deferredSearch]);
+  const filteredNotes = useMemo(() => filterNoteDocs(notesDocs, deferredSearch), [notesDocs, deferredSearch]);
 
   // Insert Notion-style block into editor
   const insertBlock = (template: string) => {
@@ -728,10 +720,10 @@ const NotionRenderedContent = React.memo(function NotionRenderedContent({ conten
         continue;
       }
 
-      // Normal paragraph
+      // Normal paragraph with safe clickable http(s) URLs
       out.push(
         <p key={key++} className="my-2 text-[13.5px] leading-relaxed text-zinc-300">
-          {line}
+          {renderNoteLine(line)}
         </p>,
       );
       i++;
@@ -742,3 +734,20 @@ const NotionRenderedContent = React.memo(function NotionRenderedContent({ conten
 
   return <div className="space-y-1">{blocks}</div>;
 });
+
+export function filterNoteDocs(notes: NoteDoc[], query: string): NoteDoc[] {
+  const q = query.toLowerCase().trim();
+  if (!q) return notes;
+  return notes.filter(
+    (note) => note.title.toLowerCase().includes(q)
+      || note.content.toLowerCase().includes(q)
+      || note.tags.some((tag) => tag.toLowerCase().includes(q)),
+  );
+}
+
+export function renderNoteLine(line: string): React.ReactNode {
+  const parts = line.split(/(https?:\/\/[^\s)]+)/g);
+  return parts.map((part, index) => part.match(/^https?:\/\//) ? (
+    <a key={index} href={part} target="_blank" rel="noreferrer" className="text-sky-300 underline underline-offset-2 hover:text-sky-200">{part}</a>
+  ) : part);
+}
