@@ -44,6 +44,12 @@ pub fn get_migrations() -> Vec<Migration> {
             sql: include_str!("./migrations7.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 8,
+            description: "add unified standup sessions and configurable schedule",
+            sql: include_str!("./migrations8.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -54,7 +60,7 @@ mod tests {
     #[test]
     fn test_migrations_count_and_order() {
         let migrations = get_migrations();
-        assert_eq!(migrations.len(), 7);
+        assert_eq!(migrations.len(), 8);
         for (idx, m) in migrations.iter().enumerate() {
             assert_eq!(m.version as usize, idx + 1);
             assert!(!m.sql.trim().is_empty());
@@ -88,6 +94,8 @@ mod tests {
             INSERT INTO task_resolutions VALUES ('task-1','legacy resolution','[]');
             INSERT INTO prompt_vault VALUES ('prompt-1','task-1','hash','legacy prompt','legacy answer','model','2025-01-01');
             INSERT INTO retrospectives VALUES ('retro-1','2025-01-01','weekly_retro','legacy retro','','2025-01-01');
+            INSERT INTO retrospectives VALUES ('retro-standup-1','2025-01-01','standup','legacy standup','legacy blocker','2025-01-01');
+            INSERT INTO retrospectives VALUES ('retro-standup-2','2025-01-02','standup','second standup','','2025-01-02');
             INSERT INTO notes VALUES ('note-1','ws-1','Keep note','legacy note','📝','[]','2025-01-01','2025-01-01');
             INSERT INTO roadmaps VALUES ('roadmap-1','Keep roadmap','Rust','','[]','2025-01-01','2025-01-01');
             INSERT INTO learning_logs VALUES ('log-1','roadmap-1','2025-01-01','legacy learning','','','', '2025-01-01');
@@ -182,5 +190,29 @@ mod tests {
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'learning_goals')", [], |row| row.get(0),
         ).unwrap();
         assert!(learning_goals_exists);
+        let session_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM standup_sessions", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(session_count, 2);
+        let legacy_note: String = conn
+            .query_row(
+                "SELECT notes FROM standup_sessions WHERE id = 'legacy-retro:retro-standup-1'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(legacy_note, "legacy standup");
+        let schedule_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM standup_settings", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(schedule_count, 1);
+        let progress_mode_exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('learning_goals') WHERE name = 'progress_mode')", [], |row| row.get(0),
+        ).unwrap();
+        assert!(progress_mode_exists);
     }
 }
