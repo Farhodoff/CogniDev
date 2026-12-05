@@ -8,6 +8,7 @@ import { getJevKey, loadJevKey, setJevKey, testJev } from '../lib/jev';
 import { checkOllama } from '../lib/ai';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from '../lib/vault';
+import { isTeamCockpitEnabled, setTeamCockpitEnabled } from '../lib/featureFlags';
 
 export default function AiProvidersModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tick, setTick] = useState(0);
@@ -18,6 +19,7 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
   const [metricsConfig, setMetricsConfig] = useState<{ host: string; port: number; token: string } | null>(null);
   const [metricsPort, setMetricsPort] = useState('8787');
   const [metricsMessage, setMetricsMessage] = useState<string | null>(null);
+  const [teamCockpitEnabled, setTeamCockpitEnabledState] = useState(isTeamCockpitEnabled());
   const [ollamaStatus, setOllamaStatus] = useState<{ checked: boolean; online: boolean; models: string[]; host?: string }>({
     checked: false,
     online: false,
@@ -115,6 +117,10 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
         </div>
 
         <div className="max-h-[62vh] space-y-3 overflow-y-auto px-5 py-4">
+          <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.04] p-3.5">
+            <div className="flex items-center justify-between"><span className="text-[13px] font-bold text-zinc-100">Experimental</span><button type="button" onClick={() => { const next = !teamCockpitEnabled; setTeamCockpitEnabledState(next); setTeamCockpitEnabled(next); }} className={`rounded-full px-2 py-0.5 text-[10px] ${teamCockpitEnabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-400'}`}>{teamCockpitEnabled ? 'Yoqilgan' : 'O‘chiq'}</button></div>
+            <p className="mt-1 text-[11px] text-zinc-500">Team Cockpit — sinxronizatsiya (sync) tayyor bo‘lguncha ishlamaydi.</p>
+          </div>
           {isTauri && metricsConfig && (
             <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.04] p-3.5 space-y-2">
               <div className="flex items-center gap-2"><ActivityIcon /><span className="text-[13px] font-bold text-zinc-100">Local Metrics API</span><span className="ml-auto font-mono text-[10px] text-emerald-300">127.0.0.1:{metricsConfig.port}</span></div>

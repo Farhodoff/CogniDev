@@ -11,19 +11,20 @@ import WorkspaceLoading from './components/WorkspaceLoading';
 import { useSynapse } from './lib/store';
 import { listen } from '@tauri-apps/api/event';
 import { applyExternalMetricsEvent } from './lib/realtimeMetrics';
+import { isTeamCockpitEnabled } from './lib/featureFlags';
 
 // Workspaces lazy loaded on demand for faster initial startup:
 const NotionNotesWorkspace = lazy(() => import('./components/NotionNotesWorkspace'));
 const RoadmapWorkspace = lazy(() => import('./components/RoadmapWorkspace'));
-const IdeasWorkspace = lazy(() => import('./components/IdeasWorkspace'));
+
 const RetroWorkspace = lazy(() => import('./components/RetroWorkspace'));
 const InboxWorkspace = lazy(() => import('./components/InboxWorkspace'));
 const CalendarWorkspace = lazy(() => import('./components/CalendarWorkspace'));
 const ProjectsWorkspace = lazy(() => import('./components/ProjectsWorkspace'));
-const HabitTrackerWorkspace = lazy(() => import('./components/HabitTrackerWorkspace'));
+
 const SpaceHubWorkspace = lazy(() => import('./components/SpaceHubWorkspace'));
 const MeetingsWorkspace = lazy(() => import('./components/MeetingsWorkspace'));
-const LinksWorkspace = lazy(() => import('./components/LinksWorkspace'));
+
 const TeamStandupWorkspace = lazy(() => import('./components/TeamStandupWorkspace'));
 
 // Drawers & Modals lazy loaded on demand:
@@ -128,8 +129,7 @@ export default function App() {
           else if (e.key === '3') { e.preventDefault(); setMainView('notes'); }
           else if (e.key === '4') { e.preventDefault(); setMainView('projects'); }
           else if (e.key === '5') { e.preventDefault(); setMainView('roadmap'); }
-          else if (e.key === '6') { e.preventDefault(); setMainView('ideas'); }
-          else if (e.key === '7') { e.preventDefault(); setMainView('retro'); }
+          else if (e.key === '6') { e.preventDefault(); setMainView('retro'); }
         }
       }
     };
@@ -178,18 +178,12 @@ export default function App() {
       title = 'CogniDev — Faol Loyihalar & Portfel';
     } else if (mainView === 'roadmap') {
       title = 'CogniDev — Backend Roadmap & O‘rganish';
-    } else if (mainView === 'ideas') {
-      title = 'CogniDev — G‘oyalar & Loyihalar Inkubatori';
-    } else if (mainView === 'habits') {
-      title = 'CogniDev — Odatlar & Consistency (Habit Tracker)';
     } else if (mainView === 'space') {
       title = 'CogniDev — Space Hub & Maxsus Muhit';
     } else if (mainView === 'meetings') {
       title = 'CogniDev — AI Meetings & Ovozli Uchrashuvlar';
     } else if (mainView === 'retro') {
       title = 'CogniDev — Haftalik Tahlil & Muammolar Yechimi';
-    } else if (mainView === 'links') {
-      title = 'CogniDev — Havolalar & Dasturchi Resurslari (Links)';
     }
 
     document.title = title;
@@ -216,13 +210,11 @@ export default function App() {
           {mainView === 'notes' && <NotionNotesWorkspace />}
           {mainView === 'projects' && <ProjectsWorkspace />}
           {mainView === 'roadmap' && <RoadmapWorkspace />}
-          {mainView === 'ideas' && <IdeasWorkspace />}
-          {mainView === 'habits' && <HabitTrackerWorkspace />}
+
           {mainView === 'space' && <SpaceHubWorkspace />}
           {mainView === 'meetings' && <MeetingsWorkspace />}
           {mainView === 'retro' && <RetroWorkspace />}
-          {mainView === 'links' && <LinksWorkspace />}
-          {mainView === 'team' && <TeamStandupWorkspace />}
+          {mainView === 'team' && isTeamCockpitEnabled() && <TeamStandupWorkspace />}
         </Suspense>
         <Suspense fallback={null}>
           <AiAssistantDrawer />

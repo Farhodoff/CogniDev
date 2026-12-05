@@ -6,9 +6,7 @@ import {
   Calendar,
   FileText,
   Briefcase,
-  Lightbulb,
   GraduationCap,
-  Flame,
   Mic,
   BarChart3,
   Plus,
@@ -28,11 +26,11 @@ import {
   Coffee,
   X,
   Check,
-  Link2,
   Users,
 } from 'lucide-react';
 import { useSynapse } from '../lib/store';
 import type { SpaceItem } from '../lib/types';
+import { isTeamCockpitEnabled } from '../lib/featureFlags';
 
 const SPACE_ICONS = [
   { id: 'User', label: 'User' },
@@ -77,11 +75,9 @@ export default function Sidebar() {
     deleteSpace,
     notesDocs,
     roadmaps,
-    projectIdeas,
     activeProjects,
     meetings,
     tasks,
-    links,
     setHud,
     setFilter,
     setSearch,
@@ -220,13 +216,7 @@ export default function Sidebar() {
         setHud("AI Meetings & Ovozli Uchrashuvlar (Transkript, Konspekt & Topshiriqlar)");
       },
     },
-    {
-      id: 'ideas',
-      label: 'Ideas',
-      icon: Lightbulb,
-      count: projectIdeas.length,
-      onClick: () => setMainView('ideas'),
-    },
+
     {
       id: 'learning',
       label: 'Learning',
@@ -237,18 +227,7 @@ export default function Sidebar() {
         setMainView('roadmap');
       },
     },
-    {
-      id: 'habits',
-      label: 'Habit Tracker',
-      icon: Flame,
-      view: 'habits' as const,
-      onClick: () => {
-        selectSpace(null);
-        setMainView('habits');
-        setFilter(null);
-        setHud("Kunlik odatlar & consistency kuzatuvi (Habit Tracker)");
-      },
-    },
+
     {
       id: 'reports',
       label: 'Reports',
@@ -258,19 +237,7 @@ export default function Sidebar() {
         setMainView('retro');
       },
     },
-    {
-      id: 'links',
-      label: 'Links & Resurslar',
-      icon: Link2,
-      count: links.length,
-      view: 'links' as const,
-      onClick: () => {
-        selectSpace(null);
-        setMainView('links');
-        setFilter(null);
-        setHud("Dasturchi havolalari, hujjatlar va resurslar markazi");
-      },
-    },
+
     {
       id: 'team',
       label: 'Team Cockpit',
@@ -289,7 +256,7 @@ export default function Sidebar() {
     <aside className="flex w-[230px] shrink-0 flex-col border-r border-white/[0.06] bg-[#0c0d12]/95 px-3 py-3 select-none overflow-hidden">
       {/* Top Nav List */}
       <div className="flex-1 overflow-y-auto space-y-0.5 pr-1 scrollbar-thin">
-        {navItems.map((item) => {
+        {navItems.filter((item) => item.id !== 'team' || isTeamCockpitEnabled()).map((item) => {
           const Icon = item.icon;
           const isActive =
             (item.view && mainView === item.view && !activeSpaceId) ||
@@ -299,11 +266,8 @@ export default function Sidebar() {
             (item.id === 'projects' && mainView === 'projects') ||
             (item.id === 'tasks' && mainView === 'stream') ||
             (item.id === 'learning' && mainView === 'roadmap') ||
-            (item.id === 'ideas' && mainView === 'ideas') ||
-            (item.id === 'habits' && mainView === 'habits') ||
             (item.id === 'meetings' && mainView === 'meetings') ||
-            (item.id === 'reports' && mainView === 'retro') ||
-            (item.id === 'links' && mainView === 'links');
+            (item.id === 'reports' && mainView === 'retro');
 
           return (
             <button

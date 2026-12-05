@@ -3,6 +3,7 @@ import { FileText, Hash, MessagesSquare, Search, Radio } from 'lucide-react';
 import { useSynapse } from '../lib/store';
 import { fetchAllPrompts } from '../lib/db';
 import type { PromptEntry } from '../lib/types';
+import { isTeamCockpitEnabled } from '../lib/featureFlags';
 
 type Hit =
   | { kind: 'vazifa'; id: string; title: string; sub: string }
@@ -90,7 +91,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
       });
     }
 
-    if ('team jamoa standup p2p sync cockpit'.includes(needle) || needle.includes('team') || needle.includes('jamoa')) {
+    if (isTeamCockpitEnabled() && ('team jamoa standup p2p sync cockpit'.includes(needle) || needle.includes('team') || needle.includes('jamoa'))) {
       out.push({
         kind: 'action',
         id: 'cmd-team',
