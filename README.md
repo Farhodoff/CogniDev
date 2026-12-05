@@ -216,6 +216,20 @@ Noto‘g‘ri yoki yo‘q token `401`, noto‘g‘ri JSON/field type `400`, 1 Mi
 
 ---
 
+## 🔄 2-bosqich soddalashtirish va ma'lumot migratsiyasi
+
+Eski modullar ma'lumotni yo'qotmasdan yangi oqimlarga birlashtiriladi:
+
+- **Ideas → Inbox**: g'oyalar `#idea` tegi bilan vazifaga aylanadi; stack, holat, tavsif va ichki tasklar migration metadata ichida saqlanadi.
+- **Links → Notes**: havolalar `#link` tegi bilan qaydga aylanadi; URL, toifa, teglar va tavsif saqlanadi hamda Notes preview'da bosiladigan havola bo'lib ko'rinadi.
+- **Habits → Daily Checklist**: odatlar Dashboard checklistida ko'rinadi; tarix va streak `localStorage`da saqlanadi.
+- **Roadmap → Learning Goal**: roadmaplardan Learning Goal yaratiladi; tasklar goal bilan bog'lanishi va haftalik hisobotda kuzatilishi mumkin.
+- **Team Cockpit**: Settings → Experimental bo'limidagi `cognidev.experimental.teamCockpit` flag orqali yoqiladi.
+
+Migrationlar idempotent: `cognidev-migration:*` barqaror ID va bir martalik `cognidev.simplification.v1.completed` markeridan foydalanadi. Eski SQLite jadvallari saqlanadi; migration SQL faqat `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN` va qidiruv indekslarini qo'shadi.
+
+---
+
 ## 🛠 Texnologik Stek
 
 | Qism | Texnologiya | Izoh |
