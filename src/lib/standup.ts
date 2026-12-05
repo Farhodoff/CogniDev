@@ -4,6 +4,8 @@ import type {
   StandupScheduleEntry,
   StandupSettings,
   Task,
+  TaskCommit,
+  TimeEntry,
 } from './types';
 
 export const DEFAULT_STANDUP_SETTINGS: StandupSettings = {
@@ -58,12 +60,16 @@ export function buildDeterministicStandupDraft(
   goals: readonly LearningGoal[],
   commits: readonly StandupCommit[],
   authorEmail?: string,
+  options: { taskCommits?: readonly TaskCommit[]; timeEntries?: readonly TimeEntry[] } = {},
 ): string {
   const ownCommits = commits.filter((commit) => !authorEmail || !commit.authorEmail || commit.authorEmail === authorEmail);
   const done = tasks.filter((task) => task.status === 'completed');
   const planned = tasks.filter((task) => task.status === 'active' || task.status === 'in_review');
   const blockers = tasks.filter((task) => task.status === 'blocker' || task.priority === 'P0 Blocker' || task.priority === 'Critical');
   const activeGoals = goals.filter((goal) => goal.status === 'active');
+  const commitCount = (task: Task) => (options.taskCommits ?? []).filter((link) => link.task_id === task.id).length;
+  const timeMinutes = (task: Task) => Math.round((options.timeEntries ?? []).filter((entry) => entry.task_id === task.id).reduce((sum, entry) => sum + entry.duration_seconds, 0) / 60);
+  const taskLine = (task: Task) => `${task.id} — ${task.title} [${commitCount(task)} commit, ${timeMinutes(task)} min]`;
   const lines = (values: readonly string[], empty: string) => values.length ? values.map((value) => `- ${value}`).join('\n') : `- ${empty}`;
   return [
     '## Kunlik Standup qoralamasi',
@@ -72,13 +78,13 @@ export function buildDeterministicStandupDraft(
     lines(ownCommits.map((commit) => `${commit.message}${commit.hash ? ` (${commit.hash})` : ''}`), 'Sizning commitlaringiz topilmadi.'),
     '',
     '**Bugun:**',
-    lines(planned.map((task) => `${task.id} — ${task.title}`), 'Faol rejalashtirilgan task yo‘q.'),
+    lines(planned.map(taskLine), 'Faol rejalashtirilgan task yo‘q.'),
     '',
     '**Bajarildi:**',
-    lines(done.map((task) => `${task.id} — ${task.title}`), 'Yakunlangan task yo‘q.'),
+    lines(done.map(taskLine), 'Yakunlangan task yo‘q.'),
     '',
     '**To‘siqlar:**',
-    lines(blockers.map((task) => `${task.id} — ${task.title}`), 'Ochiq to‘siqlar yo‘q.'),
+    lines(blockers.map(taskLine), 'Ochiq to‘siqlar yo‘q.'),
     '',
     '**Learning Goals:**',
     lines(activeGoals.map((goal) => `${goal.title} — ${calculateLearningGoalProgress(goal, tasks)}%`), 'Faol Learning Goal yo‘q.'),
