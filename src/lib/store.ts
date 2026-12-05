@@ -117,6 +117,7 @@ import {
   upsertStandupSettings,
   fetchTaskCommits,
   upsertTaskCommit,
+  deleteTaskCommit,
   fetchTimeEntries,
   upsertTimeEntry,
 } from './db';
@@ -669,6 +670,7 @@ interface SynapseState {
   saveStandupSession: (session: StandupSession) => Promise<void>;
   updateStandupSettings: (settings: StandupSettings) => Promise<void>;
   saveTaskCommit: (link: TaskCommit) => Promise<void>;
+  removeTaskCommit: (taskId: string, commitHash: string) => Promise<void>;
   saveTimeEntry: (entry: TimeEntry) => Promise<void>;
   createDeterministicStandupDraft: () => Promise<void>;
 }
@@ -3146,6 +3148,12 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
     localStorage.setItem('cognidev_task_commits_v1', JSON.stringify(links));
     set({ taskCommits: links });
     if (get().dbMode === 'sqlite') await upsertTaskCommit(link).catch(() => {});
+  },
+  removeTaskCommit: async (taskId, commitHash) => {
+    const links = get().taskCommits.filter((item) => !(item.task_id === taskId && item.commit_hash === commitHash));
+    localStorage.setItem('cognidev_task_commits_v1', JSON.stringify(links));
+    set({ taskCommits: links });
+    if (get().dbMode === 'sqlite') await deleteTaskCommit(taskId, commitHash).catch(() => {});
   },
   saveTimeEntry: async (entry) => {
     const entries = [entry, ...get().timeEntries.filter((item) => item.id !== entry.id)];

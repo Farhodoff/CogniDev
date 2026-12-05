@@ -85,6 +85,7 @@ export default function WorkspaceEditor() {
     updateNote,
     taskCommits,
     saveTaskCommit,
+    removeTaskCommit,
   } = useSynapse();
 
   const task = tasks.find((t) => t.id === selectedTaskId);
@@ -207,7 +208,7 @@ export default function WorkspaceEditor() {
         <div className="mx-auto max-w-[700px] space-y-6 pb-20">
           <section className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 space-y-3">
             <div className="flex items-center justify-between"><h3 className="text-xs font-semibold text-zinc-200">Git commitlar ({linkedCommits.length})</h3><span className="text-[10px] text-zinc-500">Qo‘lda bog‘lash</span></div>
-            {linkedCommits.map((link) => <div key={link.id} className="flex items-center gap-2 text-[11px] text-zinc-400"><code className="text-sky-300">{link.commit_hash}</code><span className="truncate">{link.message}</span><span className="ml-auto text-[10px]">{link.link_source}</span></div>)}
+            {linkedCommits.map((link) => <div key={link.id} className="flex items-center gap-2 text-[11px] text-zinc-400"><code className="text-sky-300">{link.commit_hash}</code><span className="truncate">{link.message}</span><span className="ml-auto text-[10px]">{link.link_source}</span><button type="button" onClick={() => void removeTaskCommit(task.id, link.commit_hash)} className="text-rose-400 hover:text-rose-300" aria-label="Commit bog‘lanishini ajratish">Ajratish</button></div>)}
             <div className="flex gap-2"><input value={manualCommitHash} onChange={(e) => setManualCommitHash(e.target.value)} placeholder="hash" className="w-28 rounded border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-white" /><input value={manualCommitMessage} onChange={(e) => setManualCommitMessage(e.target.value)} placeholder="commit xabari" className="min-w-0 flex-1 rounded border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-white" /><button type="button" onClick={() => { if (!manualCommitHash.trim()) return; const link: TaskCommit = { id: `task-commit:${task.id}:${manualCommitHash.trim()}`, task_id: task.id, repo_path: localStorage.getItem('cognidev_last_git_repo_path') || '', commit_hash: manualCommitHash.trim(), message: manualCommitMessage.trim(), author_email: '', committed_at: new Date().toISOString(), link_source: 'manual', created_at: new Date().toISOString() }; void saveTaskCommit(link); setManualCommitHash(''); setManualCommitMessage(''); }} className="rounded bg-sky-600 px-2 py-1 text-[11px] text-white">Bog‘lash</button></div>
           </section>
 
