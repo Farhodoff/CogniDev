@@ -49,6 +49,30 @@ export interface TaskCommit {
   created_at: string;
 }
 
+export type ExternalProvider = 'github' | 'linear' | 'jira';
+export type ExternalDirection = 'pull' | 'push';
+export interface ExternalLink {
+  id: string;
+  task_id: string;
+  provider: ExternalProvider;
+  external_id: string;
+  external_key: string;
+  url: string;
+  title_snapshot: string;
+  status_snapshot: string;
+  direction: ExternalDirection;
+  last_synced_at?: string | null;
+  remote_updated_at?: string | null;
+  conflict_state: 'none' | 'conflict';
+  created_at: string;
+}
+export interface ExternalAccount {
+  provider: ExternalProvider;
+  base_url: string;
+  display_name: string;
+  enabled: boolean;
+}
+
 export type TimeEntrySource = 'pomodoro' | 'manual';
 export interface TimeEntry {
   id: string;

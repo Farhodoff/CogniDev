@@ -36,6 +36,8 @@ import type {
   StandupKind,
   TaskCommit,
   TimeEntry,
+  ExternalLink,
+  ExternalAccount,
 } from './types';
 import {
   DEFAULT_CHECKLISTS,
@@ -120,6 +122,10 @@ import {
   deleteTaskCommit,
   fetchTimeEntries,
   upsertTimeEntry,
+  fetchExternalLinks,
+  fetchExternalAccounts,
+  upsertExternalLink,
+  upsertExternalAccount,
 } from './db';
 import { deleteMeetingAudio } from './audioDb';
 import { parseRoadmapMarkdown } from './roadmapParser';
@@ -440,6 +446,8 @@ interface SynapseState {
   standupSettings: StandupSettings;
   taskCommits: TaskCommit[];
   timeEntries: TimeEntry[];
+  externalLinks: ExternalLink[];
+  externalAccounts: ExternalAccount[];
   showTaskModal: boolean;
   showChatModal: boolean;
   showProvidersModal: boolean;
@@ -672,6 +680,8 @@ interface SynapseState {
   saveTaskCommit: (link: TaskCommit) => Promise<void>;
   removeTaskCommit: (taskId: string, commitHash: string) => Promise<void>;
   saveTimeEntry: (entry: TimeEntry) => Promise<void>;
+  saveExternalLink: (link: ExternalLink) => Promise<void>;
+  saveExternalAccount: (account: ExternalAccount) => Promise<void>;
   createDeterministicStandupDraft: () => Promise<void>;
 }
 
@@ -896,6 +906,8 @@ export const useSynapse = create<SynapseState>((set, get) => ({
   standupSettings: loadStoredStandupSettings(),
   taskCommits: (() => { try { const raw = localStorage.getItem('cognidev_task_commits_v1'); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
   timeEntries: (() => { try { const raw = localStorage.getItem('cognidev_time_entries_v1'); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
+  externalLinks: (() => { try { const raw = localStorage.getItem('cognidev_external_links_v1'); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
+  externalAccounts: (() => { try { const raw = localStorage.getItem('cognidev_external_accounts_v1'); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
   hudMessage: null,
   showStandupModal: false,
   showTaskModal: false,
@@ -2683,6 +2695,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       rawStandupSettings,
       rawTaskCommits,
       rawTimeEntries,
+      rawExternalLinks,
+      rawExternalAccounts,
     ] = await Promise.all([
       fetchWorkspaces().catch(() => []),
       fetchTasks().catch(() => []),
@@ -2704,6 +2718,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       fetchStandupSettings().catch(() => null),
       fetchTaskCommits().catch(() => []),
       fetchTimeEntries().catch(() => []),
+      fetchExternalLinks().catch(() => []),
+      fetchExternalAccounts().catch(() => []),
     ]);
 
     // Hermes memories: if SQLite is empty, auto-sync and seed
@@ -2874,6 +2890,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       standupSettings,
       taskCommits: rawTaskCommits,
       timeEntries: rawTimeEntries,
+      externalLinks: rawExternalLinks,
+      externalAccounts: rawExternalAccounts,
       projectIdeas,
       selectedIdeaId: get().selectedIdeaId ?? projectIdeas[0]?.id ?? null,
       reminders: rawReminders.length ? rawReminders : get().reminders,
@@ -2942,6 +2960,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
     const learningGoals = d.learningGoals ?? get().learningGoals;
     const taskCommits = d.taskCommits ?? get().taskCommits;
     const timeEntries = d.timeEntries ?? get().timeEntries;
+    const externalLinks = d.externalLinks ?? get().externalLinks;
+    const externalAccounts = d.externalAccounts ?? get().externalAccounts;
 
     try {
       saveStoredTasks(d.tasks);
@@ -2959,6 +2979,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       if (d.learningGoals) localStorage.setItem('cognidev_learning_goals_v1', JSON.stringify(d.learningGoals));
       if (d.taskCommits) localStorage.setItem('cognidev_task_commits_v1', JSON.stringify(d.taskCommits));
       if (d.timeEntries) localStorage.setItem('cognidev_time_entries_v1', JSON.stringify(d.timeEntries));
+      if (d.externalLinks) localStorage.setItem('cognidev_external_links_v1', JSON.stringify(d.externalLinks));
+      if (d.externalAccounts) localStorage.setItem('cognidev_external_accounts_v1', JSON.stringify(d.externalAccounts));
     } catch {}
 
     set({
@@ -2986,6 +3008,8 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
       learningGoals,
       taskCommits,
       timeEntries,
+      externalLinks,
+      externalAccounts,
       hudMessage: "Barcha ma'lumotlar zaxiradan muvaffaqiyatli tiklandi ✓",
     });
   },
@@ -3154,6 +3178,18 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
     localStorage.setItem('cognidev_task_commits_v1', JSON.stringify(links));
     set({ taskCommits: links });
     if (get().dbMode === 'sqlite') await deleteTaskCommit(taskId, commitHash).catch(() => {});
+  },
+  saveExternalLink: async (link) => {
+    const links = [link, ...get().externalLinks.filter((item) => !(item.provider === link.provider && item.external_id === link.external_id))];
+    localStorage.setItem('cognidev_external_links_v1', JSON.stringify(links));
+    set({ externalLinks: links });
+    if (get().dbMode === 'sqlite') await upsertExternalLink(link).catch(() => {});
+  },
+  saveExternalAccount: async (account) => {
+    const accounts = [...get().externalAccounts.filter((item) => item.provider !== account.provider), account];
+    localStorage.setItem('cognidev_external_accounts_v1', JSON.stringify(accounts));
+    set({ externalAccounts: accounts });
+    if (get().dbMode === 'sqlite') await upsertExternalAccount(account).catch(() => {});
   },
   saveTimeEntry: async (entry) => {
     const entries = [entry, ...get().timeEntries.filter((item) => item.id !== entry.id)];
@@ -3605,7 +3641,7 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
         }
       }
     }
-    const content = buildDeterministicStandupDraft(state.tasks, state.learningGoals, commits, gitInfo?.user_email, { taskCommits: state.taskCommits, timeEntries: state.timeEntries });
+    const content = buildDeterministicStandupDraft(state.tasks, state.learningGoals, commits, gitInfo?.user_email, { taskCommits: state.taskCommits, timeEntries: state.timeEntries, externalLinks: state.externalLinks });
     set({ standup: content, standupSource: 'fallback', showStandupModal: true });
   },
 

@@ -15,6 +15,8 @@ import type {
   StandupSettings,
   TaskCommit,
   TimeEntry,
+  ExternalLink,
+  ExternalAccount,
   ProjectIdea,
   ScheduledReminder,
   MeetingItem,
@@ -209,6 +211,28 @@ CREATE TABLE IF NOT EXISTS task_commits (
     link_source TEXT NOT NULL DEFAULT 'auto',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(task_id, commit_hash)
+);
+CREATE TABLE IF NOT EXISTS external_links (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    external_key TEXT NOT NULL,
+    url TEXT NOT NULL,
+    title_snapshot TEXT NOT NULL,
+    status_snapshot TEXT NOT NULL,
+    direction TEXT NOT NULL DEFAULT 'pull',
+    last_synced_at TEXT,
+    remote_updated_at TEXT,
+    conflict_state TEXT NOT NULL DEFAULT 'none',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(provider, external_id)
+);
+CREATE TABLE IF NOT EXISTS external_accounts (
+    provider TEXT PRIMARY KEY,
+    base_url TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS time_entries (
     id TEXT PRIMARY KEY,
@@ -590,6 +614,8 @@ export interface VaultDump {
   learningGoals?: LearningGoal[];
   taskCommits?: TaskCommit[];
   timeEntries?: TimeEntry[];
+  externalLinks?: ExternalLink[];
+  externalAccounts?: ExternalAccount[];
   teamGroups?: TeamGroup[];
   userProfile?: UserProfile;
 }
@@ -613,6 +639,8 @@ export async function dumpDatabase(): Promise<VaultDump> {
     learningGoals,
     taskCommits,
     timeEntries,
+    externalLinks,
+    externalAccounts,
   ] = await Promise.all([
     db.select<Workspace[]>('SELECT * FROM workspaces').catch(() => []),
     db.select<Task[]>('SELECT * FROM tasks').catch(() => []),
@@ -630,6 +658,8 @@ export async function dumpDatabase(): Promise<VaultDump> {
     fetchLearningGoals().catch(() => []),
     fetchTaskCommits().catch(() => []),
     fetchTimeEntries().catch(() => []),
+    fetchExternalLinks().catch(() => []),
+    fetchExternalAccounts().catch(() => []),
   ]);
 
   return {
@@ -652,6 +682,8 @@ export async function dumpDatabase(): Promise<VaultDump> {
     learningGoals,
     taskCommits,
     timeEntries,
+    externalLinks,
+    externalAccounts,
   };
 }
 
@@ -704,6 +736,8 @@ export async function restoreDatabase(d: VaultDump): Promise<void> {
     for (const session of d.standupSessions) await upsertStandupSession(session);
   }
   if (d.standupSettings) await upsertStandupSettings(d.standupSettings);
+  for (const link of d.externalLinks ?? []) await upsertExternalLink(link);
+  for (const account of d.externalAccounts ?? []) await upsertExternalAccount(account);
   for (const link of d.taskCommits ?? []) await upsertTaskCommit(link);
   for (const entry of d.timeEntries ?? []) await upsertTimeEntry(entry);
 }
@@ -969,6 +1003,32 @@ export async function upsertLearningGoal(goal: LearningGoal): Promise<void> {
   await db.execute(`INSERT INTO learning_goals (id,title,purpose,status,progress,progress_mode,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
     ON CONFLICT(id) DO UPDATE SET title=excluded.title,purpose=excluded.purpose,status=excluded.status,progress=excluded.progress,progress_mode=excluded.progress_mode,updated_at=excluded.updated_at`,
     [goal.id, goal.title, goal.purpose, goal.status, goal.progress, goal.progress_mode ?? 'manual', goal.created_at, goal.updated_at]);
+}
+
+export async function fetchExternalLinks(): Promise<ExternalLink[]> {
+  const db = await getDb();
+  return db.select<ExternalLink[]>('SELECT * FROM external_links ORDER BY created_at DESC').catch(() => []);
+}
+
+export async function fetchExternalAccounts(): Promise<ExternalAccount[]> {
+  const db = await getDb();
+  const rows = await db.select<Array<Record<string, unknown>>>('SELECT * FROM external_accounts ORDER BY provider').catch(() => []);
+  return rows.map((row) => ({ ...row, enabled: Boolean(row.enabled) })) as ExternalAccount[];
+}
+
+export async function upsertExternalLink(link: ExternalLink): Promise<void> {
+  const db = await getDb();
+  await db.execute(`INSERT INTO external_links (id,task_id,provider,external_id,external_key,url,title_snapshot,status_snapshot,direction,last_synced_at,remote_updated_at,conflict_state,created_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+    ON CONFLICT(provider,external_id) DO UPDATE SET task_id=excluded.task_id, external_key=excluded.external_key, url=excluded.url, title_snapshot=excluded.title_snapshot, status_snapshot=excluded.status_snapshot, last_synced_at=excluded.last_synced_at, remote_updated_at=excluded.remote_updated_at, conflict_state=excluded.conflict_state`,
+    [link.id, link.task_id, link.provider, link.external_id, link.external_key, link.url, link.title_snapshot, link.status_snapshot, link.direction, link.last_synced_at ?? null, link.remote_updated_at ?? null, link.conflict_state, link.created_at]);
+}
+
+export async function upsertExternalAccount(account: ExternalAccount): Promise<void> {
+  const db = await getDb();
+  await db.execute(`INSERT INTO external_accounts (provider,base_url,display_name,enabled) VALUES ($1,$2,$3,$4)
+    ON CONFLICT(provider) DO UPDATE SET base_url=excluded.base_url, display_name=excluded.display_name, enabled=excluded.enabled`,
+    [account.provider, account.base_url, account.display_name, account.enabled ? 1 : 0]);
 }
 
 export async function fetchTaskCommits(): Promise<TaskCommit[]> {

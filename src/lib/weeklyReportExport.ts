@@ -1,6 +1,6 @@
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
-import type { Task, WeeklyCoachInsight, StandupSession, TaskCommit, TimeEntry } from './types';
+import type { Task, WeeklyCoachInsight, StandupSession, TaskCommit, TimeEntry, ExternalLink } from './types';
 import { isBlocker } from './ai';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -15,6 +15,7 @@ export interface WeeklyReportExportOptions {
   standupSessions?: StandupSession[];
   taskCommits?: TaskCommit[];
   timeEntries?: TimeEntry[];
+  externalLinks?: ExternalLink[];
 }
 
 export interface WeeklyReportData {
@@ -129,7 +130,8 @@ export function buildWeeklyReportData(
   const taskTimeSummary = workingTasks.map((task) => {
     const seconds = (options.timeEntries ?? []).filter((entry) => entry.task_id === task.id).reduce((sum, entry) => sum + entry.duration_seconds, 0);
     const commits = (options.taskCommits ?? []).filter((link) => link.task_id === task.id).length;
-    return `${task.id} — ${task.title}: ${Math.round(seconds / 60)} min, ${commits} commit`;
+    const keys = (options.externalLinks ?? []).filter((link) => link.task_id === task.id).map((link) => link.external_key).join(', ');
+    return `${task.id} — ${task.title}: ${Math.round(seconds / 60)} min, ${commits} commit${keys ? `, ${keys}` : ''}`;
   });
   const commitCount = (options.taskCommits ?? []).filter((link) => workingTasks.some((task) => task.id === link.task_id)).length;
   const standupSummary = `${options.standupSessions?.length ?? 0} ta standup saqlangan`;

@@ -129,7 +129,7 @@ export async function pickVaultFileContents(): Promise<string | null> {
 const VAULT_FIELDS = [
   'version', 'appName', 'exportedAt', 'workspaces', 'tasks', 'resolutions', 'prompts',
   'retrospectives', 'meetings', 'notesDocs', 'scheduleBlocks', 'goals', 'habits',
-  'roadmaps', 'learningLogs', 'projectIdeas', 'scheduledReminders', 'standupSessions', 'standupSettings', 'learningGoals', 'taskCommits', 'timeEntries', 'teamGroups', 'userProfile',
+  'roadmaps', 'learningLogs', 'projectIdeas', 'scheduledReminders', 'standupSessions', 'standupSettings', 'learningGoals', 'taskCommits', 'timeEntries', 'externalLinks', 'externalAccounts', 'teamGroups', 'userProfile',
 ] as const;
 const SECRET_FIELD = /(?:api.?key|token|secret|password|authorization|credential)/i;
 
@@ -180,6 +180,8 @@ export function parseVault(text: string): VaultDump {
     learningGoals: Array.isArray(raw.learningGoals) ? raw.learningGoals as VaultDump['learningGoals'] : [],
     taskCommits: Array.isArray(raw.taskCommits) ? raw.taskCommits as VaultDump['taskCommits'] : [],
     timeEntries: Array.isArray(raw.timeEntries) ? raw.timeEntries as VaultDump['timeEntries'] : [],
+    externalLinks: Array.isArray(raw.externalLinks) ? raw.externalLinks as VaultDump['externalLinks'] : [],
+    externalAccounts: Array.isArray(raw.externalAccounts) ? raw.externalAccounts as VaultDump['externalAccounts'] : [],
     userProfile: raw.userProfile as VaultDump['userProfile'],
   };
 }

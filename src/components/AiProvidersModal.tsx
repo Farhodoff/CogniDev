@@ -8,6 +8,8 @@ import { getJevKey, loadJevKey, setJevKey, testJev } from '../lib/jev';
 
 import { checkLocalOllama, getLocalAiSettings, pullLocalModel, setLocalAiSettings } from '../lib/localAi';
 import { clearAiPrivacyLog, getAiMode, getAiPrivacyLog, setAiMode, type AiMode } from '../lib/aiRouter';
+import { deleteIntegrationToken } from '../lib/integrations';
+import type { ExternalProvider } from '../lib/types';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from '../lib/vault';
 import { isTeamCockpitEnabled, setTeamCockpitEnabled } from '../lib/featureFlags';
@@ -25,7 +27,7 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
   const [metricsPort, setMetricsPort] = useState('8787');
   const [metricsMessage, setMetricsMessage] = useState<string | null>(null);
   const [teamCockpitEnabled, setTeamCockpitEnabledState] = useState(isTeamCockpitEnabled());
-  const { standupSettings, updateStandupSettings } = useSynapse();
+  const { standupSettings, updateStandupSettings, externalAccounts, saveExternalAccount } = useSynapse();
   const [standupDraft, setStandupDraft] = useState(standupSettings);
   const [ollamaStatus, setOllamaStatus] = useState<{ checked: boolean; online: boolean; models: string[]; host?: string }>({
     checked: false,
@@ -236,6 +238,13 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
               </div>
             );
           })}
+
+          <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.04] p-3.5 space-y-2">
+            <span className="text-[13px] font-bold text-zinc-100">Integratsiyalar · read-only</span>
+            <p className="text-[11px] text-zinc-400">GitHub, Linear va Jira default holatda faqat o‘qiladi. Tokenlar keychain’da saqlanadi; tashqariga yozish o‘chiq.</p>
+            <div className="grid grid-cols-3 gap-2">{(['github', 'linear', 'jira'] as ExternalProvider[]).map((provider) => { const account = externalAccounts.find((item) => item.provider === provider); return <button key={provider} type="button" onClick={() => { const enabled = !account?.enabled; void saveExternalAccount({ provider, base_url: provider === 'jira' ? 'https://jira.example.com' : '', display_name: provider, enabled }); }} className={`rounded border px-2 py-1.5 text-[10px] ${account?.enabled ? 'border-emerald-500/40 text-emerald-300' : 'border-white/10 text-zinc-400'}`}>{provider} · {account?.enabled ? 'ulangan' : 'ulash'}</button>; })}</div>
+            <button type="button" onClick={() => { void Promise.all((['github', 'linear', 'jira'] as ExternalProvider[]).map((provider) => deleteIntegrationToken(provider))); }} className="rounded border border-rose-500/20 px-2 py-1 text-[10px] text-rose-300">Tokenlarni keychain’dan o‘chirish</button>
+          </div>
 
           <div className="rounded-xl border border-violet-500/20 bg-violet-500/[0.04] p-3.5 space-y-2">
             <div className="flex items-center justify-between"><span className="text-[13px] font-bold text-zinc-100">AI maxfiylik rejimi</span><select value={aiMode} onChange={(e) => { const mode = e.target.value as AiMode; setAiMode(mode); setAiModeState(mode); }} className="rounded border border-white/10 bg-black/40 px-2 py-1 text-xs text-white"><option value="local_only">Faqat mahalliy</option><option value="local_then_cloud">Mahalliy, keyin bulut (tasdiq bilan)</option><option value="cloud">Bulut (har safar tasdiq bilan)</option></select></div>

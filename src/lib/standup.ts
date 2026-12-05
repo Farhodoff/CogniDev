@@ -6,6 +6,7 @@ import type {
   Task,
   TaskCommit,
   TimeEntry,
+  ExternalLink,
 } from './types';
 
 export const DEFAULT_STANDUP_SETTINGS: StandupSettings = {
@@ -60,7 +61,7 @@ export function buildDeterministicStandupDraft(
   goals: readonly LearningGoal[],
   commits: readonly StandupCommit[],
   authorEmail?: string,
-  options: { taskCommits?: readonly TaskCommit[]; timeEntries?: readonly TimeEntry[] } = {},
+  options: { taskCommits?: readonly TaskCommit[]; timeEntries?: readonly TimeEntry[]; externalLinks?: readonly ExternalLink[] } = {},
 ): string {
   const ownCommits = commits.filter((commit) => !authorEmail || !commit.authorEmail || commit.authorEmail === authorEmail);
   const done = tasks.filter((task) => task.status === 'completed');
@@ -69,7 +70,10 @@ export function buildDeterministicStandupDraft(
   const activeGoals = goals.filter((goal) => goal.status === 'active');
   const commitCount = (task: Task) => (options.taskCommits ?? []).filter((link) => link.task_id === task.id).length;
   const timeMinutes = (task: Task) => Math.round((options.timeEntries ?? []).filter((entry) => entry.task_id === task.id).reduce((sum, entry) => sum + entry.duration_seconds, 0) / 60);
-  const taskLine = (task: Task) => `${task.id} — ${task.title} [${commitCount(task)} commit, ${timeMinutes(task)} min]`;
+  const taskLine = (task: Task) => {
+    const keys = (options.externalLinks ?? []).filter((link) => link.task_id === task.id).map((link) => link.external_key).join(', ');
+    return `${task.id} — ${task.title} [${commitCount(task)} commit, ${timeMinutes(task)} min${keys ? `, ${keys}` : ''}]`;
+  };
   const lines = (values: readonly string[], empty: string) => values.length ? values.map((value) => `- ${value}`).join('\n') : `- ${empty}`;
   return [
     '## Kunlik Standup qoralamasi',
