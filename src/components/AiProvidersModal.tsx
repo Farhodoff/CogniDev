@@ -47,10 +47,10 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
         ...PROVIDERS.map(async (p) => { await getProviderKey(p.id); }),
         loadJevKey().then((key) => setJevKeyState(key)),
       ]).finally(() => setKeysReady(true));
-      if (isTauri) invoke<{ host: string; port: number; token: string }>('get_metrics_config').then((config) => { setMetricsConfig(config); setMetricsPort(String(config.port)); }).catch(() => {});
+      if (isTauri) invoke<{ host: string; port: number; token: string }>('get_metrics_config').then((config) => { setMetricsConfig(config); setMetricsPort(String(config.port)); }).catch(() => { });
       checkLocalOllama(localSettings).then((res) => {
         setOllamaStatus({ checked: true, online: res.online, models: res.models, host: localSettings.host });
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [open, localSettings]);
 
@@ -64,7 +64,7 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
   function updateStandupEntry(kind: StandupScheduleKind, patch: Partial<StandupScheduleEntry>) {
     const next = { ...standupDraft, [kind]: { ...standupDraft[kind], ...patch } };
     setStandupDraft(next);
-    updateStandupSettings(next).catch(() => {});
+    updateStandupSettings(next).catch(() => { });
   }
 
   async function regenerateMetricsToken() {
@@ -142,7 +142,7 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
               const label = kind === 'morning' ? 'Ertalab' : kind === 'midday' ? 'Oraliq' : 'Kechki';
               return <div key={kind} className="rounded-lg border border-white/10 bg-black/20 p-2 space-y-2">
                 <div className="flex items-center gap-2"><button type="button" onClick={() => updateStandupEntry(kind, { enabled: !entry.enabled })} className={`rounded-full px-2 py-0.5 text-[10px] ${entry.enabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-500'}`}>{entry.enabled ? 'Yoqilgan' : 'O‘chiq'}</button><span className="text-xs text-zinc-200">{label}</span><input type="time" value={entry.time} onChange={(e) => updateStandupEntry(kind, { time: e.target.value })} className="ml-auto rounded border border-white/10 bg-black/40 px-1.5 py-1 text-xs text-white" /></div>
-                <div className="flex flex-wrap gap-1">{[1,2,3,4,5,6,7].map((day) => <button key={day} type="button" onClick={() => updateStandupEntry(kind, { weekdays: entry.weekdays.includes(day) ? entry.weekdays.filter((item) => item !== day) : [...entry.weekdays, day].sort() })} className={`rounded px-1.5 py-0.5 text-[10px] ${entry.weekdays.includes(day) ? 'bg-sky-500/20 text-sky-200' : 'bg-white/5 text-zinc-600'}`}>{day}</button>)}</div>
+                <div className="flex flex-wrap gap-1">{[1, 2, 3, 4, 5, 6, 7].map((day) => <button key={day} type="button" onClick={() => updateStandupEntry(kind, { weekdays: entry.weekdays.includes(day) ? entry.weekdays.filter((item) => item !== day) : [...entry.weekdays, day].sort() })} className={`rounded px-1.5 py-0.5 text-[10px] ${entry.weekdays.includes(day) ? 'bg-sky-500/20 text-sky-200' : 'bg-white/5 text-zinc-600'}`}>{day}</button>)}</div>
                 <div className="flex gap-2"><button type="button" onClick={() => updateStandupEntry(kind, { snooze_until: new Date(Date.now() + 30 * 60 * 1000).toISOString() })} className="rounded border border-white/10 px-2 py-1 text-[10px] text-zinc-300">30 daqiqa snooze</button><button type="button" onClick={() => updateStandupEntry(kind, { snooze_until: null })} className="rounded border border-white/10 px-2 py-1 text-[10px] text-zinc-500">Snooze tozalash</button></div>
               </div>;
             })}
@@ -260,11 +260,10 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
                 Ollama <span className="font-mono text-[10.5px] font-normal text-emerald-300">Mahalliy AI (100% Oflayn va Bepul)</span>
               </span>
               <span
-                className={`ml-auto rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold ${
-                  ollamaStatus.online
+                className={`ml-auto rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold ${ollamaStatus.online
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                     : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
-                }`}
+                  }`}
               >
                 {ollamaStatus.online ? '● Online' : '○ Offline'}
               </span>
