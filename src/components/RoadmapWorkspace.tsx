@@ -23,10 +23,11 @@ import {
   CheckCircle2,
   Layers,
   Target,
+  ChevronDown,
 } from 'lucide-react';
 import { useSynapse } from '../lib/store';
 import { analyzeLearningLog } from '../lib/ai';
-import { PROVIDERS, type CloudProviderId } from '../lib/providers';
+import { type CloudProviderId } from '../lib/providers';
 import { exportRoadmapToMarkdown } from '../lib/roadmapParser';
 import type { RoadmapMilestone } from '../lib/types';
 import {
@@ -58,7 +59,6 @@ export default function RoadmapWorkspace() {
     learningGoals,
     createLearningGoal,
     updateLearningGoal,
-    setTaskLearningGoal,
     selectRoadmap,
     toggleTopicDone,
     learningLogs,
@@ -85,7 +85,8 @@ export default function RoadmapWorkspace() {
   } = useSynapse();
 
   const [activeTab, setActiveTab] = useState<'milestones' | 'log' | 'coach' | 'flashcards'>('milestones');
-  const [selectedProvider, setSelectedProvider] = useState<CloudProviderId>('gemini');
+  const [selectedProvider] = useState<CloudProviderId>('gemini');
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
 
   // Modals state
   const [showPasteModal, setShowPasteModal] = useState(false);
@@ -536,112 +537,33 @@ export default function RoadmapWorkspace() {
 
       {/* ── TOP HEADER ── */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-[#121318]/90 px-6 py-3.5">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-400">
             <TrendingUp size={18} />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-[15px] font-bold text-white tracking-wide">
+              <h1 className="text-[15px] font-bold text-white tracking-wide truncate">
                 {currentRoadmap?.title || "Dasturchi Yo‘l Xaritasi"}
               </h1>
               {currentRoadmap && (
                 <button
                   onClick={handleOpenEditRoadmap}
-                  className="rounded-lg p-1 text-zinc-400 hover:text-amber-300 hover:bg-white/[0.06] transition"
+                  className="rounded-lg p-1 text-zinc-400 hover:text-amber-300 hover:bg-white/[0.06] transition shrink-0"
                   title="Yo‘l xaritasi nomini tahrirlash"
                 >
                   <Pencil size={12} />
                 </button>
               )}
-              <span className="rounded-md bg-white/[0.07] px-2 py-0.5 font-mono text-[10.5px] text-amber-300">
-                Junior → Senior Track
-              </span>
             </div>
             <p className="text-[12px] text-zinc-400 truncate max-w-[400px]">
-              {currentRoadmap?.stack || "Backend texnologiyalar va tillar"}
+              {currentRoadmap?.stack || "Texnik yo‘l xaritalari va bosqichlar"}
             </p>
           </div>
         </div>
 
         {/* Action Controls & Tab navigation */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Roadmap Actions */}
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            title="Markdown (.md) fayl yuklash"
-            className="flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[12px] font-medium text-sky-300 hover:bg-sky-500/20 transition"
-          >
-            <FolderUp size={14} />
-            <span>.md Yuklash</span>
-          </button>
-
-          <button
-            onClick={() => setShowPasteModal(true)}
-            title="Markdown matnini tashlash"
-            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[12px] font-medium text-zinc-300 hover:bg-white/[0.08] transition"
-          >
-            <FileText size={14} />
-            <span>Matn Tashlash</span>
-          </button>
-
-          {currentRoadmap && (
-            <>
-              <button
-                onClick={handleSyncDailyFocus}
-                title="Barcha yo‘l xaritalarini skanerlab, bugungi kun maqsadlarini Home Focus joyiga chiqarish"
-                className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-[12px] font-semibold text-rose-300 hover:bg-rose-500/25 transition shadow-sm"
-              >
-                <Sparkles size={13} className="text-rose-400 animate-pulse" />
-                <span>Bugungi Fokus (AI Sync)</span>
-              </button>
-
-              <button
-                onClick={handleOpenMarkdownEditor}
-                title="Yo‘l xaritasini to‘liq Markdown matni ko‘rinishida tahrirlash (2027 larni 2026 qilish, maqsadlarni o‘zgartirish)"
-                className="flex items-center gap-1.5 rounded-xl border border-purple-500/30 bg-purple-500/10 px-2.5 py-1.5 text-[12px] font-medium text-purple-300 hover:bg-purple-500/20 transition"
-              >
-                <FileEdit size={13} />
-                <span>.md Tahrirlash</span>
-              </button>
-
-              <button
-                onClick={() => setShowBatchYearModal(true)}
-                title="Barcha xaritalardagi '2027' yil yozuvlarini '2026' ga almashtirish"
-                className="flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[12px] font-medium text-emerald-300 hover:bg-emerald-500/20 transition"
-              >
-                <RefreshCw size={13} />
-                <span>2027 → 2026</span>
-              </button>
-
-              <button
-                onClick={handleExportMarkdown}
-                title="Yo‘l xaritasini .md qilib eksport qilish"
-                className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[12px] font-medium text-zinc-300 hover:bg-white/[0.08] transition"
-              >
-                <Download size={14} />
-                <span>Eksport</span>
-              </button>
-
-              <button
-                onClick={() => setShowAddMilestoneModal(true)}
-                title="Yangi bosqich qo‘shish"
-                className="flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[12px] font-medium text-amber-300 hover:bg-amber-500/20 transition"
-              >
-                <Plus size={14} />
-                <span>Bosqich</span>
-              </button>
-
-              <button
-                onClick={() => setShowDeleteConfirm(true)}
-                title="Yo‘l xaritasini o‘chirish"
-                className="flex items-center rounded-xl border border-red-500/20 bg-red-500/5 p-2 text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition"
-              >
-                <Trash2 size={14} />
-              </button>
-            </>
-          )}
-
+        <div className="flex flex-wrap items-center gap-2">
           {/* Tab selector */}
           <div className="flex items-center rounded-xl border border-white/[0.08] bg-black/40 p-0.5">
             <button
@@ -686,50 +608,118 @@ export default function RoadmapWorkspace() {
             </button>
           </div>
 
-          <select
-            value={selectedProvider}
-            onChange={(e) => setSelectedProvider(e.target.value as CloudProviderId)}
-            className="rounded-xl border border-white/[0.08] bg-black/40 px-2.5 py-1.5 font-mono text-[11px] text-zinc-300 focus:outline-none"
-          >
-            {PROVIDERS.map((p) => (
-              <option key={p.id} value={p.id} className="bg-[#181920] text-zinc-200">
-                {p.name}
-              </option>
-            ))}
-          </select>
+          {currentRoadmap && (
+            <button
+              onClick={() => setShowAddMilestoneModal(true)}
+              title="Yangi bosqich qo‘shish"
+              className="flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/15 px-3 py-1.5 text-[12px] font-semibold text-amber-300 hover:bg-amber-500/25 transition"
+            >
+              <Plus size={14} />
+              <span>Bosqich</span>
+            </button>
+          )}
+
+          {/* Compact Actions Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => setShowActionsMenu((v) => !v)}
+              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[12px] font-medium text-zinc-200 hover:bg-white/[0.08] transition"
+            >
+              <span>Amallar</span>
+              <ChevronDown size={13} className={`text-zinc-400 transition-transform ${showActionsMenu ? 'rotate-180' : ''}`} />
+            </button>
+
+            {showActionsMenu && (
+              <div className="absolute right-0 top-10 z-50 w-56 rounded-2xl border border-white/10 bg-[#17181d] p-1.5 shadow-2xl space-y-0.5">
+                <button
+                  onClick={() => {
+                    fileInputRef.current?.click();
+                    setShowActionsMenu(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 transition"
+                >
+                  <FolderUp size={13} className="text-sky-400" />
+                  <span>.md Fayl Yuklash</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setShowPasteModal(true);
+                    setShowActionsMenu(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 transition"
+                >
+                  <FileText size={13} className="text-zinc-300" />
+                  <span>Markdown Matn Tashlash</span>
+                </button>
+                {currentRoadmap && (
+                  <>
+                    <button
+                      onClick={() => {
+                        handleOpenMarkdownEditor();
+                        setShowActionsMenu(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 transition"
+                    >
+                      <FileEdit size={13} className="text-purple-400" />
+                      <span>.md Tahrirlash</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        handleSyncDailyFocus();
+                        setShowActionsMenu(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 transition"
+                    >
+                      <Sparkles size={13} className="text-rose-400" />
+                      <span>Bugungi Fokus (AI Sync)</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        handleExportMarkdown();
+                        setShowActionsMenu(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 transition"
+                    >
+                      <Download size={13} className="text-emerald-400" />
+                      <span>Markdown Eksport</span>
+                    </button>
+                    <div className="my-1 border-t border-white/[0.06]" />
+                    <button
+                      onClick={() => {
+                        setShowDeleteConfirm(true);
+                        setShowActionsMenu(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[12px] text-rose-400 hover:bg-rose-500/10 transition"
+                    >
+                      <Trash2 size={13} />
+                      <span>Xaritani O‘chirish</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Learning Goal bridge: roadmap progress remains readable while tasks gain an explicit goal link. */}
-      <section className="border-b border-white/[0.06] bg-amber-500/[0.03] px-6 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Compact Learning Goal strip */}
+      <section className="border-b border-white/[0.06] bg-amber-500/[0.02] px-6 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Target size={15} className="text-amber-300" />
-            <div>
-              <p className="text-[12px] font-semibold text-amber-200">Learning Goal</p>
-              <p className="text-[11px] text-zinc-500">Roadmap tasklarini bitta o‘rganish maqsadiga ulang.</p>
-            </div>
+            <Target size={13} className="text-amber-300" />
+            <span className="text-[11.5px] font-medium text-amber-200">Learning Goal</span>
           </div>
           {currentLearningGoal ? (
-            <span className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300">
+            <span className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] text-emerald-300">
               {linkedGoalTasks.length} ta task bog‘langan · {currentLearningGoal.progress}%
               <select value={currentLearningGoal.progress_mode ?? 'manual'} onChange={(e) => updateLearningGoal(currentLearningGoal.id, { progress_mode: e.target.value as 'auto' | 'manual' })} className="ml-2 rounded bg-black/30 px-1 py-0.5 text-[10px] text-emerald-200"><option value="manual">manual</option><option value="auto">auto</option></select>
             </span>
           ) : (
-            <button onClick={handleCreateLearningGoal} disabled={!currentRoadmap} className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-200 disabled:opacity-50">
+            <button onClick={handleCreateLearningGoal} disabled={!currentRoadmap} className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] text-amber-200 disabled:opacity-50">
               Goal yaratish
             </button>
           )}
         </div>
-        {currentLearningGoal && tasks.filter((task) => task.learning_goal_id !== currentLearningGoal.id).slice(0, 3).length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {tasks.filter((task) => task.learning_goal_id !== currentLearningGoal.id).slice(0, 3).map((task) => (
-              <button key={task.id} onClick={() => setTaskLearningGoal(task.id, currentLearningGoal.id)} className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-[10px] text-zinc-300 hover:border-amber-400/40">
-                + {task.title.slice(0, 42)}
-              </button>
-            ))}
-          </div>
-        )}
       </section>
 
       {/* ── ROADMAPS SWITCHER TAB BAR (ALL UPLOADED ROADMAPS) ── */}
