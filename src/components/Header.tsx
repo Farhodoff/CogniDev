@@ -1,12 +1,10 @@
 import { useEffect, useState, lazy, Suspense } from 'react';
 import {
   ChevronDown,
-  Download,
   Mic,
   Search,
   Settings,
   ClipboardList,
-  Upload,
   Bot,
   Plus,
   BookOpen,
@@ -403,12 +401,28 @@ export default function Header({ onPalette }: { onPalette: () => void }) {
               <Settings size={15} />
             </button>
             {settingsOpen && (
-              <div className="absolute right-0 top-9 z-50 w-64 overflow-hidden rounded-2xl border border-white/10 bg-[#17181d] shadow-2xl p-1.5">
-                <div className="border-b border-white/[0.06] px-3 py-2">
+              <div className="absolute right-0 top-9 z-50 w-64 overflow-hidden rounded-2xl border border-white/10 bg-[#17181d] shadow-2xl p-1.5 space-y-0.5">
+                <div className="border-b border-white/[0.06] px-3 py-2 mb-1">
                   <span className="font-mono text-[10.5px] uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                     {dbMode === 'sqlite' ? 'synapse.db · SQLite Lokal' : 'Vaqtinchalik xotira (RAM)'}
                   </span>
+                </div>
+
+                <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  AI & Integratsiya
+                </div>
+                <button onClick={() => { setProvidersModal(true); setSettingsOpen(false); }} className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 rounded-lg transition">
+                  <Bot size={13} className="text-violet-300" /> AI provayderlar va API
+                  {enabledCount > 0 && <span className="ml-auto rounded-md bg-emerald-500/15 px-1.5 py-px font-mono text-[10px] text-emerald-300">{enabledCount}</span>}
+                </button>
+                <button onClick={() => { setTelegramModal(true); setSettingsOpen(false); }} className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 rounded-lg transition">
+                  <Send size={13} className="text-sky-400" /> Telegram Bot
+                  {telegramStatus === 'running' && <span className="ml-auto h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />}
+                </button>
+
+                <div className="px-2.5 pt-2 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 border-t border-white/[0.06] mt-1">
+                  Ma’lumotlar
                 </div>
                 <button
                   onClick={() => {
@@ -419,20 +433,7 @@ export default function Header({ onPalette }: { onPalette: () => void }) {
                   className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 rounded-lg transition"
                 >
                   <HardDrive size={13} className="text-emerald-400" />
-                  <span>Ma’lumotlar & Zaxira Markazi</span>
-                  <span className="ml-auto rounded-md bg-emerald-500/15 px-1.5 py-px font-mono text-[9.5px] text-emerald-300">
-                    JSON
-                  </span>
-                </button>
-                <button
-                  onClick={() => {
-                    setBackupModalTab('export');
-                    setBackupModalOpen(true);
-                    setSettingsOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 rounded-lg transition"
-                >
-                  <Download size={13} className="text-sky-300" /> Zaxira eksporti (.json)
+                  <span>Zaxira va Eksport (.json)</span>
                 </button>
                 <button
                   onClick={() => {
@@ -442,34 +443,20 @@ export default function Header({ onPalette }: { onPalette: () => void }) {
                   className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 rounded-lg transition"
                 >
                   <FileSpreadsheet size={13} className="text-emerald-400" />
-                  <span>Haftalik Hisobot (Excel / TXT)</span>
+                  <span>Haftalik Hisobot</span>
                   <span className="ml-auto rounded-md bg-emerald-500/15 px-1.5 py-px font-mono text-[9.5px] text-emerald-300">
-                    Eksport
+                    Excel
                   </span>
                 </button>
-                <button
-                  onClick={() => {
-                    setBackupModalTab('import');
-                    setBackupModalOpen(true);
-                    setSettingsOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 rounded-lg transition"
-                >
-                  <Upload size={13} className="text-emerald-300" /> Zaxiradan tiklash (.json)
-                </button>
-                <button onClick={() => { setProvidersModal(true); setSettingsOpen(false); }} className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 rounded-lg transition">
-                  <Bot size={13} className="text-violet-300" /> AI provayderlar va API
-                  {enabledCount > 0 && <span className="ml-auto rounded-md bg-emerald-500/15 px-1.5 py-px font-mono text-[10px] text-emerald-300">{enabledCount}</span>}
-                </button>
-                <button onClick={() => { setTelegramModal(true); setSettingsOpen(false); }} className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 rounded-lg transition">
-                  <Send size={13} className="text-sky-400" /> Telegram Bot & Hermes Xotirasi
-                  {telegramStatus === 'running' && <span className="ml-auto h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />}
-                </button>
+
+                <div className="px-2.5 pt-2 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 border-t border-white/[0.06] mt-1">
+                  Ilova
+                </div>
                 <button onClick={() => { setGuideModal(true); setSettingsOpen(false); }} className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 rounded-lg transition">
-                  <BookOpen size={13} className="text-blue-300" /> Qo'llanma va Imkoniyatlar
+                  <BookOpen size={13} className="text-blue-300" /> Qo‘llanma
                 </button>
                 <button onClick={() => { setUpdateModalOpen(true); setSettingsOpen(false); }} className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[12px] text-zinc-200 hover:bg-white/5 rounded-lg transition">
-                  <ArrowDownCircle size={13} className="text-sky-300" /> Yangilanishlarni tekshirish
+                  <ArrowDownCircle size={13} className="text-sky-300" /> Yangilanishlar
                   {updateInfo?.available && <span className="ml-auto h-2 w-2 rounded-full bg-sky-400 animate-ping" />}
                 </button>
                 <SttStatusRow />

@@ -247,58 +247,80 @@ export default function Sidebar() {
         selectSpace(null);
         setMainView('team');
         setFilter(null);
-        setHud("👥 Team P2P Standup Cockpit (Jamoaviy fokus va sinxronizatsiya)");
+        setHud("Team P2P Standup Cockpit (Jamoaviy fokus va sinxronizatsiya)");
       },
     },
   ];
 
+  const [showMoreNav, setShowMoreNav] = useState(false);
+
+  const primaryIds = new Set(['dashboard', 'tasks', 'inbox', 'calendar', 'notes', 'meetings']);
+  const visibleNav = navItems.filter((item) => item.id !== 'team' || isTeamCockpitEnabled());
+  const primaryNav = visibleNav.filter((item) => primaryIds.has(item.id));
+  const secondaryNav = visibleNav.filter((item) => !primaryIds.has(item.id));
+
+  const renderNavItem = (item: (typeof navItems)[number]) => {
+    const Icon = item.icon;
+    const isActive =
+      (item.view && mainView === item.view && !activeSpaceId) ||
+      (item.id === 'inbox' && mainView === 'inbox') ||
+      (item.id === 'calendar' && mainView === 'calendar') ||
+      (item.id === 'notes' && mainView === 'notes') ||
+      (item.id === 'projects' && mainView === 'projects') ||
+      (item.id === 'tasks' && mainView === 'stream') ||
+      (item.id === 'learning' && mainView === 'roadmap') ||
+      (item.id === 'meetings' && mainView === 'meetings') ||
+      (item.id === 'reports' && mainView === 'retro');
+
+    return (
+      <button
+        key={item.id}
+        onClick={item.onClick}
+        className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] font-medium transition ${
+          isActive
+            ? 'bg-blue-600/20 text-white font-semibold border border-blue-500/20 shadow-sm'
+            : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+        }`}
+      >
+        <Icon
+          size={15}
+          className={isActive ? 'text-blue-400' : 'text-zinc-400'}
+        />
+        <span className="truncate">{item.label}</span>
+
+        {item.badge && (
+          <span className={`ml-auto rounded-full px-2 py-0.2 text-[10px] font-bold ${item.badgeColor}`}>
+            {item.badge}
+          </span>
+        )}
+
+        {item.count !== undefined && !item.badge && (
+          <span className="ml-auto rounded-md bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+            {item.count}
+          </span>
+        )}
+      </button>
+    );
+  };
+
   return (
-    <aside className="flex w-[230px] shrink-0 flex-col border-r border-white/[0.06] bg-[#0c0d12]/95 px-3 py-3 select-none overflow-hidden">
+    <aside className="flex w-[220px] shrink-0 flex-col border-r border-white/[0.06] bg-[#0c0d12]/95 px-2.5 py-3 select-none overflow-hidden">
       {/* Top Nav List */}
       <div className="flex-1 overflow-y-auto space-y-0.5 pr-1 scrollbar-thin">
-        {navItems.filter((item) => item.id !== 'team' || isTeamCockpitEnabled()).map((item) => {
-          const Icon = item.icon;
-          const isActive =
-            (item.view && mainView === item.view && !activeSpaceId) ||
-            (item.id === 'inbox' && mainView === 'inbox') ||
-            (item.id === 'calendar' && mainView === 'calendar') ||
-            (item.id === 'notes' && mainView === 'notes') ||
-            (item.id === 'projects' && mainView === 'projects') ||
-            (item.id === 'tasks' && mainView === 'stream') ||
-            (item.id === 'learning' && mainView === 'roadmap') ||
-            (item.id === 'meetings' && mainView === 'meetings') ||
-            (item.id === 'reports' && mainView === 'retro');
+        {primaryNav.map(renderNavItem)}
 
-          return (
+        {secondaryNav.length > 0 && (
+          <div className="pt-2">
             <button
-              key={item.id}
-              onClick={item.onClick}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] font-medium transition ${
-                isActive
-                  ? 'bg-blue-600/20 text-white font-semibold border border-blue-500/20 shadow-sm'
-                  : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
-              }`}
+              onClick={() => setShowMoreNav((v) => !v)}
+              className="flex w-full items-center justify-between px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500 hover:text-zinc-300 transition"
             >
-              <Icon
-                size={15}
-                className={isActive ? 'text-blue-400' : 'text-zinc-400'}
-              />
-              <span className="truncate">{item.label}</span>
-
-              {item.badge && (
-                <span className={`ml-auto rounded-full px-2 py-0.2 text-[10px] font-bold ${item.badgeColor}`}>
-                  {item.badge}
-                </span>
-              )}
-
-              {item.count !== undefined && !item.badge && (
-                <span className="ml-auto rounded-md bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                  {item.count}
-                </span>
-              )}
+              <span>Qo‘shimcha</span>
+              <span className="text-[11px] font-mono">{showMoreNav ? '−' : '+'}</span>
             </button>
-          );
-        })}
+            {showMoreNav && <div className="mt-0.5 space-y-0.5">{secondaryNav.map(renderNavItem)}</div>}
+          </div>
+        )}
 
         {/* SPACES Section */}
         <div className="pt-3 pb-1">
