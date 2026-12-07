@@ -1,6 +1,6 @@
 [package]
 name = "cognidev"
-version = "0.2.17"
+version = "0.2.18"
 description = "CogniDev — AI-Powered Developer Command Center & Second Brain"
 authors = ["CogniDev Team"]
 edition = "2021"
