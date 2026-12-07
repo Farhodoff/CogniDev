@@ -1,4 +1,4 @@
-import type { MeetingItem, MeetingAiConfig, MeetingActionItem, TaskPriority } from './types';
+import type { MeetingItem, MeetingAiConfig, MeetingActionItem } from './types';
 import { routeAi } from './aiRouter';
 
 export const DEFAULT_MEETINGS_AI_CONFIG: MeetingAiConfig = {
@@ -132,36 +132,22 @@ export async function analyzeMeetingWithAi(
 ): Promise<MeetingAnalysisResult> {
   const template = getMeetingTemplate(templateId);
 
-  const systemPrompt = `Siz professional AI Meeting Assistant va kotibsiz (Notion AI uslubida).
+  const systemPrompt = `Siz professional AI kotib va transkript tahlilchisisiz.
 Uchrashuv formati: ${template.label} (${template.badge}).
-Maxsus ko'rsatma:
-${template.systemPromptAddition}
-${liveNotes?.trim() ? "\nEslatma: Foydalanuvchi uchrashuv davomida muhim kun tartibi va shaxsiy qaydlarni yozib borgan. Ushbu qaydlarni tahlilda alohida inobatga oling va vazifalar/xulosalarga qo'shing." : ""}
+${liveNotes?.trim() ? "\nEslatma: Foydalanuvchi uchrashuv davomida qaydlar yozib borgan, ularni mazmunda inobatga oling." : ""}
 
-Quyidagi uchrashuv / yig'ilish transkriptini chuqur tahlil qiling va natijani FAQAT quyidagi JSON formatida qaytaring:
+Quyidagi audio/uchrashuv transkriptini tahlil qiling va FAQAT quyidagi JSON formatida javob bering:
 
 {
-  "title": "Uchrashuv mavzusini ifodalovchi qisqa sarlavha",
-  "summary": "Uchrashuvning asosiy mazmuni (3-4 jumla, o'zbek tilida)",
-  "decisions": [
-    "Qabul qilingan 1-aniq qaror",
-    "Qabul qilingan 2-aniq qaror"
-  ],
-  "action_items": [
-    {
-      "text": "Bajarilishi kerak bo'lgan vazifa nomi",
-      "assignee": "Mas'ul shaxs ismi (agar ma'lum bo'lsa, aks holda 'Jamoa')",
-      "priority": "P0 Blocker | Critical | High Priority | Normal",
-      "due_date": "Muddati (agar ma'lum bo'lsa, masalan 'Ertaga' yoki 'Juma')"
-    }
-  ],
+  "title": "Audio yoki uchrashuv mavzusini ifodalovchi qisqa sarlavha",
+  "summary": "Transkriptning aniq, tushunarli va qisqa mazmuni (3-5 jumla, o'zbek tilida). Faqat matnda aytilgan gaplarga tayaning, o'ylab topilgan vazifa yoki taxmin qo'shmang.",
   "key_takeaways": [
-    "Asosiy xulosa yoki muhim fakt 1",
-    "Asosiy xulosa yoki muhim fakt 2"
+    "Matndagi muhim fikr 1",
+    "Matndagi muhim fikr 2"
   ]
 }
 
-Hech qanday boshqa so'z yoki markdown belgilarisiz, toza JSON bering.`;
+Hech qanday boshqa so'z, task ro'yxati yoki markdown belgilarisiz faqat toza JSON bering.`;
 
   let userPrompt = `Uchrashuv transkripti:\n\n${transcript}`;
   if (liveNotes?.trim()) {
@@ -193,11 +179,38 @@ export async function askMeetingQuestion(
   contextMeeting?: Partial<MeetingItem> | null,
   _cfgOverride?: MeetingAiConfig
 ): Promise<string> {
-  const systemPrompt = `Siz uchrashuv yozuvlari bo'yicha aqlli yordamchisiz.
-Quyida uchrashuv transkripti berilgan. Foydalanuvchining savoliga FAQAT shu transkript ma'lumotlariga tayanib, aniq va lo'nda o'zbek tilida javob bering.
-Agar uchrashuvda bu haqida aytilmagan bo'lsa, "Uchrashuv davomida bu mavzu tilga olinmagan" deb ochiq ayting.`;
+  const systemPrompt = `Siz uchrashuv va audio yozuvlar bo'yicha aqlli yordamchisiz.
+Quyida transkript berilgan. Foydalanuvchining savoliga FAQAT shu transkript ma'lumotlariga tayanib, aniq va lo'nda o'zbek tilida javob bering.
+Agar transkriptda bu haqida aytilmagan bo'lsa, "Transkriptda bu mavzu tilga olinmagan" deb ochiq ayting.`;
 
-  const userPrompt = `Transkript:\n${transcript}\n\nSavol: ${question}`;
+  // Katta transkriptlar uchun savolga mos qismlarni + boshi/oxirini tanlab olish
+  let contextTranscript = transcript;
+  if (transcript.length > 24000) {
+    const words = question
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((w) => w.length > 3);
+    const chunks: string[] = [];
+    const chunkSize = 2500;
+    for (let i = 0; i < transcript.length; i += chunkSize) {
+      chunks.push(transcript.slice(i, i + chunkSize));
+    }
+    const scored = chunks.map((chunk, idx) => {
+      const lower = chunk.toLowerCase();
+      const hits = words.reduce((acc, w) => acc + (lower.includes(w) ? 1 : 0), 0);
+      return { chunk, idx, hits };
+    });
+    const topChunks = scored
+      .sort((a, b) => b.hits - a.hits)
+      .slice(0, 6)
+      .sort((a, b) => a.idx - b.idx)
+      .map((s) => s.chunk);
+    const head = transcript.slice(0, 4000);
+    const tail = transcript.slice(-3000);
+    contextTranscript = `[BOSHI]\n${head}\n\n[SAVOLGA MOS QISMLAR]\n${topChunks.join('\n...\n')}\n\n[OXIRI]\n${tail}`;
+  }
+
+  const userPrompt = `Transkript:\n${contextTranscript}\n\nSavol: ${question}`;
   const routed = await routeAi({ feature: 'meeting', prompt: userPrompt, system: systemPrompt, cloudFields: ['meeting transcript', 'user question'] });
   if (routed.text) return routed.text;
   if (routed.source === 'fallback') return smartMeetingAnswer(transcript, question, contextMeeting);
@@ -382,19 +395,10 @@ function parseMeetingJson(raw: string, provider: string, model: string): Meeting
 
     const json = JSON.parse(clean);
     return {
-      title: json.title || 'Uchrashuv xulosasi',
-      summary: json.summary || 'Uchrashuv tafsilotlari tahlil qilindi.',
-      decisions: Array.isArray(json.decisions) ? json.decisions : [],
-      action_items: Array.isArray(json.action_items)
-        ? json.action_items.map((a: any, idx: number) => ({
-            id: `act-${Date.now()}-${idx}`,
-            text: a.text || String(a),
-            assignee: a.assignee || 'Jamoa',
-            priority: (a.priority as TaskPriority) || 'High Priority',
-            due_date: a.due_date || undefined,
-            added_to_tasks: false,
-          }))
-        : [],
+      title: json.title || 'Audio xulosasi',
+      summary: json.summary || 'Transkript tahlil qilindi.',
+      decisions: [],
+      action_items: [],
       key_takeaways: Array.isArray(json.key_takeaways) ? json.key_takeaways : [],
       providerUsed: provider,
       modelUsed: model,
@@ -408,54 +412,23 @@ function ruleBasedMeetingAnalysis(transcript: string): MeetingAnalysisResult {
   const lines = transcript
     .split(/(?<=[.!?\n])\s+/)
     .map((l) => l.trim().replace(/^[-•*#\d.]+\s*/, ''))
-    .filter((l) => l.length > 6);
+    .filter((l) => l.length > 4);
 
-  const title = lines[0]?.slice(0, 45) || 'Audio Yozuv & Uchrashuv';
+  const title = lines[0]?.slice(0, 50) || 'Audio Yozuv & Transkript';
 
-  // Dynamic decisions from transcript
-  const decisionSentences = lines.filter((l) =>
-    /(kelishdik|qaror|to'xtaldik|tanladik|ma'qul|tasdiq|kelishuv|hal bo'ldi)/i.test(l)
-  );
-  const decisions = decisionSentences.length > 0
-    ? decisionSentences.slice(0, 3)
-    : lines.slice(0, 2);
-
-  // Dynamic action items
-  const actionSentences = lines.filter((l) =>
-    /(kerak|qilamiz|bajarish|yozish|tuzish|ishlash|o'rganish|sinash|vazifa|topshiriq|tayyorlash)/i.test(l)
-  );
-  const action_items: MeetingActionItem[] = (
-    actionSentences.length > 0 ? actionSentences.slice(0, 4) : lines.slice(0, 2)
-  ).map((text, idx) => ({
-    id: `act-${Date.now()}-${idx}`,
-    text: text.slice(0, 90),
-    assignee: 'Jamoa',
-    priority: idx === 0 ? 'High Priority' : 'Normal',
-    added_to_tasks: false,
-  }));
-
-  const key_takeaways = lines.slice(0, 4);
-
-  const summary = lines.length > 2
-    ? lines.slice(0, 3).join('. ') + '.'
-    : lines[0] || 'Uchrashuv audio transkripsiyasi saqlandi.';
+  const summary =
+    lines.length > 1
+      ? lines.slice(0, 4).join('. ').replace(/\.\.+/g, '.') + '.'
+      : lines[0] || transcript.slice(0, 200) || 'Audio transkripsiyasi saqlandi.';
 
   return {
     title,
     summary,
-    decisions: decisions.length ? decisions : ['Kun tartibidagi masalalar muhokama qilindi.'],
-    action_items: action_items.length ? action_items : [
-      {
-        id: `act-${Date.now()}-1`,
-        text: 'Transkript matni va kelgusi qadamlarni muvofiqlashtirish',
-        assignee: 'Jamoa',
-        priority: 'Normal',
-        added_to_tasks: false,
-      },
-    ],
-    key_takeaways: key_takeaways.length ? key_takeaways : ['Uchrashuv transkripsiya matni saqlangan.'],
+    decisions: [],
+    action_items: [],
+    key_takeaways: [],
     providerUsed: 'Lokal Tahlil',
-    modelUsed: 'smart-parser',
+    modelUsed: 'summary-parser',
   };
 }
 

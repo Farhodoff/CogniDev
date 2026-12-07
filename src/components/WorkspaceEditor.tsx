@@ -7,6 +7,9 @@ import {
   Trash2,
   ListTodo,
   Circle,
+  Timer,
+  GitCommit,
+  ChevronDown,
 } from 'lucide-react';
 import { useSynapse } from '../lib/store';
 import { useFocusStore } from '../lib/focusStore';
@@ -97,6 +100,7 @@ export default function WorkspaceEditor() {
   const [newItemText, setNewItemText] = useState('');
   const [manualCommitHash, setManualCommitHash] = useState('');
   const [manualCommitMessage, setManualCommitMessage] = useState('');
+  const [showCommits, setShowCommits] = useState(false);
 
   // Tanlangan vazifa o'zgarganda sarlavha draftini yangilash
   useEffect(() => {
@@ -144,9 +148,22 @@ export default function WorkspaceEditor() {
       {/* Yuqori boshqaruv paneli */}
       <div className="flex items-center justify-between border-b border-white/[0.06] px-6 py-3">
         <div className="flex items-center gap-2.5">
-          <span className="rounded-md bg-sky-500/15 border border-sky-400/30 px-2.5 py-0.5 font-mono text-[11px] font-bold text-sky-300">
-            {task.id}
+          <span
+            className={`rounded-md px-2.5 py-0.5 text-[11px] font-semibold ${
+              task.priority === 'P0 Blocker' || task.priority === 'Critical'
+                ? 'bg-rose-500/15 border border-rose-500/30 text-rose-300'
+                : task.priority === 'High Priority'
+                ? 'bg-amber-500/15 border border-amber-500/30 text-amber-300'
+                : 'bg-sky-500/15 border border-sky-400/30 text-sky-300'
+            }`}
+          >
+            {task.priority}
           </span>
+          {task.tags?.[0] && (
+            <span className="rounded-md bg-white/[0.05] border border-white/10 px-2 py-0.5 text-[11px] text-zinc-400">
+              #{task.tags[0]}
+            </span>
+          )}
 
           {/* Statusni o'zgartirish tugmasi */}
           <button
@@ -181,7 +198,7 @@ export default function WorkspaceEditor() {
             className="flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11.5px] font-medium text-rose-300 hover:bg-rose-500/20 transition"
             title="25 minutlik Pomodoro fokus taymerini boshlash"
           >
-            <span className="text-xs">🍅</span>
+            <Timer size={13} />
             <span>Fokus</span>
           </button>
         </div>
@@ -206,12 +223,6 @@ export default function WorkspaceEditor() {
       {/* Asosiy tahrirlash maydoni */}
       <div className="flex-1 overflow-y-auto px-8 py-6">
         <div className="mx-auto max-w-[700px] space-y-6 pb-20">
-          <section className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 space-y-3">
-            <div className="flex items-center justify-between"><h3 className="text-xs font-semibold text-zinc-200">Git commitlar ({linkedCommits.length})</h3><span className="text-[10px] text-zinc-500">Qo‘lda bog‘lash</span></div>
-            {linkedCommits.map((link) => <div key={link.id} className="flex items-center gap-2 text-[11px] text-zinc-400"><code className="text-sky-300">{link.commit_hash}</code><span className="truncate">{link.message}</span><span className="ml-auto text-[10px]">{link.link_source}</span><button type="button" onClick={() => void removeTaskCommit(task.id, link.commit_hash)} className="text-rose-400 hover:text-rose-300" aria-label="Commit bog‘lanishini ajratish">Ajratish</button></div>)}
-            <div className="flex gap-2"><input value={manualCommitHash} onChange={(e) => setManualCommitHash(e.target.value)} placeholder="hash" className="w-28 rounded border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-white" /><input value={manualCommitMessage} onChange={(e) => setManualCommitMessage(e.target.value)} placeholder="commit xabari" className="min-w-0 flex-1 rounded border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-white" /><button type="button" onClick={() => { if (!manualCommitHash.trim()) return; const link: TaskCommit = { id: `task-commit:${task.id}:${manualCommitHash.trim()}`, task_id: task.id, repo_path: localStorage.getItem('cognidev_last_git_repo_path') || '', commit_hash: manualCommitHash.trim(), message: manualCommitMessage.trim(), author_email: '', committed_at: new Date().toISOString(), link_source: 'manual', created_at: new Date().toISOString() }; void saveTaskCommit(link); setManualCommitHash(''); setManualCommitMessage(''); }} className="rounded bg-sky-600 px-2 py-1 text-[11px] text-white">Bog‘lash</button></div>
-          </section>
-
           {/* Vazifa sarlavhasi (inline tahrirlash) */}
           <div className="flex items-start gap-3">
             <button
@@ -371,6 +382,84 @@ export default function WorkspaceEditor() {
                 className="w-full rounded-xl border border-white/10 bg-black/40 p-3.5 text-[13px] leading-relaxed text-zinc-200 placeholder:text-zinc-600 focus:border-sky-400/50 focus:outline-none transition resize-y font-normal"
               />
             </div>
+          </section>
+
+          {/* Git commitlar (ixcham yig'iladigan bo'lim) */}
+          <section className="rounded-2xl border border-white/[0.06] bg-white/[0.015] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowCommits((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-white/[0.02] transition"
+            >
+              <div className="flex items-center gap-2">
+                <GitCommit size={14} className="text-zinc-400" />
+                <span className="text-[12px] font-semibold text-zinc-300">
+                  Git commitlar ({linkedCommits.length})
+                </span>
+              </div>
+              <ChevronDown
+                size={14}
+                className={`text-zinc-500 transition-transform ${showCommits || linkedCommits.length > 0 ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {(showCommits || linkedCommits.length > 0) && (
+              <div className="border-t border-white/[0.05] px-4 py-3 space-y-2.5">
+                {linkedCommits.map((link) => (
+                  <div key={link.id} className="flex items-center gap-2 text-[11.5px] text-zinc-400">
+                    <code className="rounded bg-sky-500/10 px-1.5 py-0.5 text-sky-300 font-mono text-[10.5px]">
+                      {link.commit_hash}
+                    </code>
+                    <span className="truncate">{link.message}</span>
+                    <span className="ml-auto text-[10px] text-zinc-500">{link.link_source}</span>
+                    <button
+                      type="button"
+                      onClick={() => void removeTaskCommit(task.id, link.commit_hash)}
+                      className="text-rose-400 hover:text-rose-300 text-[11px]"
+                      aria-label="Commit bog‘lanishini ajratish"
+                    >
+                      Ajratish
+                    </button>
+                  </div>
+                ))}
+                <div className="flex gap-2">
+                  <input
+                    value={manualCommitHash}
+                    onChange={(e) => setManualCommitHash(e.target.value)}
+                    placeholder="Commit hash"
+                    className="w-28 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[11.5px] text-white placeholder:text-zinc-600 focus:border-sky-400/50 focus:outline-none"
+                  />
+                  <input
+                    value={manualCommitMessage}
+                    onChange={(e) => setManualCommitMessage(e.target.value)}
+                    placeholder="Commit xabari"
+                    className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[11.5px] text-white placeholder:text-zinc-600 focus:border-sky-400/50 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!manualCommitHash.trim()) return;
+                      const link: TaskCommit = {
+                        id: `task-commit:${task.id}:${manualCommitHash.trim()}`,
+                        task_id: task.id,
+                        repo_path: localStorage.getItem('cognidev_last_git_repo_path') || '',
+                        commit_hash: manualCommitHash.trim(),
+                        message: manualCommitMessage.trim(),
+                        author_email: '',
+                        committed_at: new Date().toISOString(),
+                        link_source: 'manual',
+                        created_at: new Date().toISOString(),
+                      };
+                      void saveTaskCommit(link);
+                      setManualCommitHash('');
+                      setManualCommitMessage('');
+                    }}
+                    className="rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-[11.5px] font-medium text-white transition"
+                  >
+                    Bog‘lash
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       </div>

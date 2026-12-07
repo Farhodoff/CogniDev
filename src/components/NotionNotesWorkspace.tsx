@@ -18,11 +18,11 @@ import {
   Minus,
   Mic,
   Radio,
+  FileText,
 } from 'lucide-react';
 import VoiceRecorderModal from './VoiceRecorderModal';
 import { useSynapse } from '../lib/store';
 import { enhanceNoteWithAi } from '../lib/ai';
-import { PROVIDERS, type CloudProviderId } from '../lib/providers';
 import type { NoteDoc } from '../lib/types';
 
 const EMOJI_OPTIONS = ['📝', '🐘', '🐍', '🚀', '💡', '🐛', '⚡', '⚙️', '🦀', '🐳', '🧠', '📚', '🎯', '🛠️', '💎', '🔥'];
@@ -45,9 +45,8 @@ export default function NotionNotesWorkspace() {
   } = useSynapse();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'split'>('split');
+  const [viewMode, setViewMode] = useState<'edit' | 'preview' | 'split'>('edit');
   const [aiLoading, setAiLoading] = useState(false);
-  const [selectedProvider, setSelectedProvider] = useState<CloudProviderId>('gemini');
   const [newTagInput, setNewTagInput] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
@@ -133,12 +132,12 @@ export default function NotionNotesWorkspace() {
     setHud("AI qaydni tahlil qilmoqda...");
 
     try {
-      const result = await enhanceNoteWithAi(currentNote.content, action, selectedProvider);
+      const result = await enhanceNoteWithAi(currentNote.content, action);
       if (action === 'format') {
         updateNoteDoc(currentNote.id, { content: result });
         setHud("Qayd Notion formatiga keltirildi ✓");
       } else {
-        const appended = `${currentNote.content}\n\n---\n### 🤖 AI Xulosasi (${selectedProvider.toUpperCase()})\n\n${result}\n`;
+        const appended = `${currentNote.content}\n\n---\n### AI Xulosasi\n\n${result}\n`;
         updateNoteDoc(currentNote.id, { content: appended });
         setHud("AI xulosasi qaydga qo'shildi ✓");
       }
@@ -203,8 +202,8 @@ export default function NotionNotesWorkspace() {
       <div className="flex w-[280px] shrink-0 flex-col border-r border-white/[0.06] bg-[#121318]/90">
         <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
           <div className="flex items-center gap-2">
-            <span className="text-base">📝</span>
-            <h2 className="text-[13px] font-bold text-white tracking-wide">Qaydlar & Docs</h2>
+            <FileText size={15} className="text-sky-400" />
+            <h2 className="text-[13px] font-bold text-white tracking-wide">Qaydlar</h2>
             <span className="rounded-full bg-white/[0.08] px-2 py-0.5 font-mono text-[11px] text-zinc-400">
               {notesDocs.length}
             </span>
@@ -336,18 +335,6 @@ export default function NotionNotesWorkspace() {
 
             {/* AI Assistant Toolbar */}
             <div className="flex items-center gap-2">
-              <select
-                value={selectedProvider}
-                onChange={(e) => setSelectedProvider(e.target.value as CloudProviderId)}
-                className="rounded-lg border border-white/[0.08] bg-black/40 px-2.5 py-1 text-[11px] font-mono text-zinc-300 focus:outline-none"
-              >
-                {PROVIDERS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-
               <button
                 disabled={aiLoading}
                 onClick={() => handleAiAction('summarize')}

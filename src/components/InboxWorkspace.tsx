@@ -405,20 +405,12 @@ Formatga aniq rioya qiling.`;
                 )}
               </div>
               <p className="text-[12.5px] text-zinc-400 mt-0.5">
-                Kiruvchi vazifalar, tizim bildirishnomalari va faol AI tavsiyalari markazi
+                Kiruvchi vazifalar, eslatmalar va AI tavsiyalari
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={testNotification}
-              title="Native desktop bildirishnomani va ovozni sinash"
-              className="flex items-center gap-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-3 py-1.5 text-[12px] font-semibold text-amber-300 transition shadow-sm"
-            >
-              <Bell size={13} className="text-amber-400" />
-              <span>Test Bildirishnoma</span>
-            </button>
             <button
               onClick={markAllAsRead}
               className="flex items-center gap-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 px-3 py-1.5 text-[12px] font-medium text-zinc-300 transition"
@@ -462,7 +454,7 @@ Formatga aniq rioya qiling.`;
               { id: 'tasks', label: `Vazifalar (${inboxTasks.length})` },
               { id: 'notifications', label: `Bildirishnomalar (${totalNotificationsCount})` },
               { id: 'ai', label: `AI Tavsiyalar (${aiRecommendations.length})` },
-              { id: 'github_pr', label: `🐙 PR & Issues (${githubItems.length})` },
+              { id: 'github_pr', label: `GitHub PR (${githubItems.length})` },
             ].map((tab) => (
               <button
                 key={tab.id}

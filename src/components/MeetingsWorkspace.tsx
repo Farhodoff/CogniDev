@@ -22,7 +22,6 @@ import {
   ShieldCheck,
   Activity,
   Check,
-  FolderPlus,
   Send,
   Loader2,
   Headphones,
@@ -32,9 +31,7 @@ import {
   Download,
   Globe,
   Edit3,
-  Tag,
   Layers,
-  Briefcase,
   ChevronDown,
   User,
   Flag,
@@ -98,16 +95,10 @@ export default function MeetingsWorkspace() {
     toggleMeetingActionDone,
     addTask,
     selectTask,
-    selectNote,
-    createNote,
-    updateNoteDoc,
     setHud,
     tasks,
     setMainView,
-    addScheduleBlock,
-    scheduleBlocks,
     spaces,
-    activeProjects,
   } = useSynapse();
 
   // Sync selected meeting with store
@@ -187,9 +178,6 @@ export default function MeetingsWorkspace() {
   const [editingTakeawayIdx, setEditingTakeawayIdx] = useState<number | null>(null);
   const [editTakeawayDraft, setEditTakeawayDraft] = useState('');
 
-  const [isAddingTag, setIsAddingTag] = useState(false);
-  const [newTagInput, setNewTagInput] = useState('');
-
   // Reset editing states whenever selected meeting changes
   useEffect(() => {
     setIsEditingSummary(false);
@@ -199,7 +187,6 @@ export default function MeetingsWorkspace() {
     setEditingActionId(null);
     setIsAddingTakeaway(false);
     setEditingTakeawayIdx(null);
-    setIsAddingTag(false);
   }, [selectedMeetingId]);
 
   // Deferred Search for fast non-blocking filtering of meetings
@@ -388,48 +375,6 @@ export default function MeetingsWorkspace() {
     );
     updateMeeting(selectedMeeting.id, { action_items: updatedActionItems });
     setHud(`Vazifa Tasks doskasiga ulandi: #${newId} ✓`);
-  };
-
-  // Export to Notion Notes with bidirectional link
-  const handleExportToNotes = async () => {
-    if (!selectedMeeting) return;
-    const md = exportMeetingToMarkdown(selectedMeeting);
-    const newNoteId = await createNote(selectedMeeting.title);
-    await updateNoteDoc(newNoteId, { content: md });
-    updateMeeting(selectedMeeting.id, { note_id: newNoteId });
-    setHud(`"${selectedMeeting.title}" qaydlar (Notes) bo‘limiga saqlandi ✓`);
-  };
-
-  // Open linked note in Notion Notes
-  const handleOpenLinkedNote = (noteId: string) => {
-    selectNote(noteId);
-    setMainView('notes');
-  };
-
-  // Calendar sync
-  const isScheduledInCalendar = useMemo(() => {
-    if (!selectedMeeting) return false;
-    return scheduleBlocks.some((b) => b.meeting_id === selectedMeeting.id) || !!selectedMeeting.calendar_block_id;
-  }, [scheduleBlocks, selectedMeeting]);
-
-  const handleAddToCalendar = () => {
-    if (!selectedMeeting) return;
-    const now = new Date();
-    const startH = String(now.getHours()).padStart(2, '0');
-    const endH = String(Math.min(23, now.getHours() + 1)).padStart(2, '0');
-    const timeRange = `${startH}:00 - ${endH}:00`;
-    const newBlockId = 'sch-' + Date.now();
-    addScheduleBlock({
-      title: `🎙️ ${selectedMeeting.title}`,
-      time_range: timeRange,
-      category: 'work',
-      tag: '#Meeting',
-      color: '#8b5cf6',
-      done: false,
-      meeting_id: selectedMeeting.id,
-    });
-    updateMeeting(selectedMeeting.id, { calendar_block_id: newBlockId });
-    setHud(`"${selectedMeeting.title}" taqvim jadvaliga biriktirildi ✓`);
   };
 
   // Copy Markdown
@@ -1040,173 +985,38 @@ export default function MeetingsWorkspace() {
           <>
             {/* Header / Action Bar */}
             <div className="px-6 py-4 border-b border-white/[0.08] bg-[#12131d]/60 backdrop-blur-md">
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-1.5 flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={selectedMeeting.title}
-                      onChange={(e) => updateMeeting(selectedMeeting.id, { title: e.target.value })}
-                      className="text-[18px] font-bold text-white bg-transparent border-b border-transparent hover:border-white/20 focus:border-purple-500 focus:outline-none transition w-full"
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 text-[11.5px] text-zinc-400">
-                    <span className="flex items-center gap-1">
+              <div className="flex flex-col gap-3">
+                <div className="space-y-1.5 min-w-0">
+                  <input
+                    type="text"
+                    value={selectedMeeting.title}
+                    onChange={(e) => updateMeeting(selectedMeeting.id, { title: e.target.value })}
+                    className="text-[18px] font-bold text-white bg-transparent border-b border-transparent hover:border-white/20 focus:border-purple-500 focus:outline-none transition w-full"
+                  />
+                  <div className="flex flex-wrap items-center gap-2.5 text-[11.5px] text-zinc-400">
+                    <span className="flex items-center gap-1 whitespace-nowrap">
                       <Calendar size={12} className="text-zinc-500" />
                       {new Date(selectedMeeting.date).toLocaleString('uz-UZ')}
                     </span>
                     <span>·</span>
-                    <span className="flex items-center gap-1">
+                    <span className="flex items-center gap-1 whitespace-nowrap">
                       <Clock size={12} className="text-zinc-500" />
                       {Math.floor(selectedMeeting.duration / 60)} daqiqa {selectedMeeting.duration % 60} soniya
                     </span>
                     {selectedMeeting.language && (
                       <>
                         <span>·</span>
-                        <span className="flex items-center gap-1 text-zinc-300 bg-white/5 px-2 py-0.5 rounded-full text-[10.5px]">
+                        <span className="flex items-center gap-1 text-zinc-300 bg-white/5 px-2 py-0.5 rounded-full text-[10.5px] whitespace-nowrap">
                           <Globe size={11} className="text-sky-400" />
                           {selectedMeeting.language === 'uz' ? 'O‘zbekcha' : selectedMeeting.language === 'ru' ? 'Русский' : selectedMeeting.language === 'en' ? 'English' : selectedMeeting.language}
                         </span>
                       </>
                     )}
                   </div>
-
-                  {/* Space & Project Pickers */}
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {/* Space Selector */}
-                    <div className="relative inline-flex items-center">
-                      <select
-                        value={selectedMeeting.space_id || ''}
-                        onChange={(e) => {
-                          const val = e.target.value || null;
-                          updateMeeting(selectedMeeting.id, { space_id: val });
-                          setHud(val ? `Uchrashuv "${spaces.find((s) => s.id === val)?.name}" space'iga biriktirildi ✓` : 'Space ajratildi');
-                        }}
-                        className="appearance-none bg-white/[0.04] border border-white/10 hover:border-white/20 text-zinc-300 text-[11px] rounded-lg pl-6 pr-6 py-1 cursor-pointer focus:outline-none focus:border-purple-500 transition"
-                      >
-                        <option value="" className="bg-[#171822] text-zinc-400">🌐 Space tanlanmagan</option>
-                        {spaces.map((sp) => (
-                          <option key={sp.id} value={sp.id} className="bg-[#171822] text-zinc-200">
-                            {sp.icon} {sp.name}
-                          </option>
-                        ))}
-                      </select>
-                      <Layers size={11} className="absolute left-2 top-2 text-zinc-400 pointer-events-none" />
-                      <ChevronDown size={11} className="absolute right-2 top-2 text-zinc-500 pointer-events-none" />
-                    </div>
-
-                    {/* Project Selector */}
-                    <div className="relative inline-flex items-center">
-                      <select
-                        value={selectedMeeting.project_id || ''}
-                        onChange={(e) => {
-                          const val = e.target.value || null;
-                          updateMeeting(selectedMeeting.id, { project_id: val });
-                          setHud(val ? `Uchrashuv "${activeProjects.find((p) => p.id === val)?.title}" loyihasiga biriktirildi ✓` : 'Loyiha ajratildi');
-                        }}
-                        className="appearance-none bg-white/[0.04] border border-white/10 hover:border-white/20 text-zinc-300 text-[11px] rounded-lg pl-6 pr-6 py-1 cursor-pointer focus:outline-none focus:border-purple-500 transition"
-                      >
-                        <option value="" className="bg-[#171822] text-zinc-400">📁 Loyiha tanlanmagan</option>
-                        {activeProjects.map((p) => (
-                          <option key={p.id} value={p.id} className="bg-[#171822] text-zinc-200">
-                            {p.title}
-                          </option>
-                        ))}
-                      </select>
-                      <Briefcase size={11} className="absolute left-2 top-2 text-zinc-400 pointer-events-none" />
-                      <ChevronDown size={11} className="absolute right-2 top-2 text-zinc-500 pointer-events-none" />
-                    </div>
-                  </div>
-
-                  {/* Tags Pill Editor */}
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[10.5px] text-zinc-500 font-mono flex items-center gap-1">
-                      <Tag size={10} /> Teglar:
-                    </span>
-                    {(selectedMeeting.tags || []).map((tag, tIdx) => (
-                      <span
-                        key={tIdx}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] text-[10.5px] text-zinc-300 group hover:border-purple-500/40"
-                      >
-                        <span>#{tag}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextTags = selectedMeeting.tags.filter((_, i) => i !== tIdx);
-                            updateMeeting(selectedMeeting.id, { tags: nextTags });
-                          }}
-                          className="text-zinc-500 hover:text-rose-400 transition ml-0.5"
-                          title="Tegni o'chirish"
-                        >
-                          <X size={10} />
-                        </button>
-                      </span>
-                    ))}
-                    {isAddingTag ? (
-                      <div className="inline-flex items-center gap-1">
-                        <input
-                          type="text"
-                          value={newTagInput}
-                          onChange={(e) => setNewTagInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              const clean = newTagInput.trim().replace(/^#/, '');
-                              if (clean) {
-                                const nextTags = Array.from(new Set([...(selectedMeeting.tags || []), clean]));
-                                updateMeeting(selectedMeeting.id, { tags: nextTags });
-                                setNewTagInput('');
-                                setIsAddingTag(false);
-                              }
-                            } else if (e.key === 'Escape') {
-                              setIsAddingTag(false);
-                              setNewTagInput('');
-                            }
-                          }}
-                          placeholder="Yangi teg..."
-                          autoFocus
-                          className="bg-black/60 border border-purple-500/50 rounded px-1.5 py-0.5 text-[10.5px] text-white w-24 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const clean = newTagInput.trim().replace(/^#/, '');
-                            if (clean) {
-                              const nextTags = Array.from(new Set([...(selectedMeeting.tags || []), clean]));
-                              updateMeeting(selectedMeeting.id, { tags: nextTags });
-                            }
-                            setIsAddingTag(false);
-                            setNewTagInput('');
-                          }}
-                          className="p-0.5 text-emerald-400 hover:text-emerald-300"
-                        >
-                          <Check size={11} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsAddingTag(false);
-                            setNewTagInput('');
-                          }}
-                          className="p-0.5 text-zinc-500 hover:text-zinc-300"
-                        >
-                          <X size={11} />
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setIsAddingTag(true)}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] text-purple-400 hover:text-purple-300 hover:bg-purple-500/10 transition border border-dashed border-purple-500/30"
-                      >
-                        <Plus size={10} /> Teg qo‘shish
-                      </button>
-                    )}
-                  </div>
                 </div>
 
                 {/* Top Action Bar Buttons */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {(selectedMeeting.audio_url || selectedMeeting.audio_path) && (
                     <button
                       onClick={async () => {
@@ -1217,7 +1027,7 @@ export default function MeetingsWorkspace() {
                         }
                       }}
                       title="Audioni .wav ko‘rinishida kompyuterga saqlab olish"
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-medium bg-white/5 text-zinc-300 border border-white/10 hover:bg-white/10 hover:text-white transition"
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-medium bg-white/5 text-zinc-300 border border-white/10 hover:bg-white/10 hover:text-white transition"
                     >
                       <Download size={13} />
                       <span>Audioni Yuklash</span>
@@ -1227,7 +1037,7 @@ export default function MeetingsWorkspace() {
                   <button
                     onClick={handleToggleTts}
                     title={isSpeaking ? "Ovozni to'xtatish" : "AI xulosasini ovozda o'qish (TTS)"}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-medium border transition ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-medium border transition ${
                       isSpeaking
                         ? 'bg-rose-500/20 text-rose-300 border-rose-500/40 animate-pulse'
                         : 'bg-white/5 text-zinc-300 border-white/10 hover:bg-white/10 hover:text-white'
@@ -1240,60 +1050,17 @@ export default function MeetingsWorkspace() {
                   <button
                     onClick={() => setIsTemplatePickerOpen(true)}
                     disabled={isReanalyzing}
-                    title="AI shablonini tanlash va qayta tahlil qilish"
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-medium bg-purple-600/20 text-purple-300 border border-purple-500/30 hover:bg-purple-600/30 transition disabled:opacity-50"
+                    title="Qayta transkripsiya va mazmun yaratish"
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-medium bg-purple-600/20 text-purple-300 border border-purple-500/30 hover:bg-purple-600/30 transition disabled:opacity-50"
                   >
                     {isReanalyzing ? <Loader2 size={13} className="animate-spin text-purple-300" /> : <Sparkles size={13} />}
                     <span>Qayta Tahlil</span>
                   </button>
 
-                  {/* Notes Integratsiyasi */}
-                  {selectedMeeting.note_id ? (
-                    <button
-                      onClick={() => handleOpenLinkedNote(selectedMeeting.note_id!)}
-                      title="Bog‘langan Notion qaydini ochish"
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition"
-                    >
-                      <FolderPlus size={13} className="text-emerald-400" />
-                      <span>Qaydni Ochish ↗</span>
-                    </button>
-                  ) : (
-                    <button
-                      onClick={handleExportToNotes}
-                      title="Notion Notes bo'limiga hujjat sifatida saqlash"
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-medium bg-white/5 text-zinc-300 border border-white/10 hover:bg-white/10 hover:text-white transition"
-                    >
-                      <FolderPlus size={13} />
-                      <span>Notes'ga Saqlash</span>
-                    </button>
-                  )}
-
-                  {/* Calendar Integratsiyasi */}
-                  {isScheduledInCalendar ? (
-                    <button
-                      onClick={() => setMainView('calendar')}
-                      title="Taqvim jadvalida ochish"
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/30 hover:bg-purple-500/25 transition"
-                    >
-                      <Calendar size={13} className="text-purple-400" />
-                      <span>Taqvimda Ko‘rish ↗</span>
-                    </button>
-                  ) : (
-                    <button
-                      onClick={handleAddToCalendar}
-                      title="Uchrashuvni taqvimga voqea sifatida biriktirish"
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-medium bg-white/5 text-zinc-300 border border-white/10 hover:bg-white/10 hover:text-white transition"
-                    >
-                      <Calendar size={13} />
-                      <span>Taqvimga Biriktirish</span>
-                    </button>
-                  )}
-
-                  {/* Eksport qilish (Telegram, Slack, Markdown, Plain Text) */}
                   <button
                     onClick={() => setIsExportModalOpen(true)}
-                    title="Telegram, Slack, Markdown va boshqa formatlarda eksport qilish"
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-semibold bg-gradient-to-r from-sky-600/20 via-indigo-600/20 to-purple-600/20 text-sky-300 border border-sky-500/30 hover:bg-sky-600/30 hover:text-white transition shadow-sm"
+                    title="Markdown va matn ko'rinishida eksport qilish"
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-semibold bg-sky-600/20 text-sky-300 border border-sky-500/30 hover:bg-sky-600/30 hover:text-white transition"
                   >
                     <Share2 size={13} />
                     <span>Eksport</span>
@@ -1302,7 +1069,7 @@ export default function MeetingsWorkspace() {
                   <button
                     onClick={handleCopyMarkdown}
                     title="Markdown ko'chirish"
-                    className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition"
+                    className="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10 transition"
                   >
                     <Copy size={14} />
                   </button>
@@ -1310,7 +1077,7 @@ export default function MeetingsWorkspace() {
                   <button
                     onClick={handleToggleArchiveSelected}
                     title={selectedMeeting.tags?.includes('archived') ? "Arxivdan chiqarish" : "Uchrashuvni arxivlash"}
-                    className="p-2 rounded-xl text-zinc-400 hover:text-amber-300 hover:bg-white/10 transition"
+                    className="p-1.5 rounded-xl text-zinc-400 hover:text-amber-300 hover:bg-white/10 transition"
                   >
                     {selectedMeeting.tags?.includes('archived') ? (
                       <ArchiveRestore size={14} className="text-amber-400" />
@@ -1344,12 +1111,7 @@ export default function MeetingsWorkspace() {
                   }`}
                 >
                   <Sparkles size={14} className={activeTab === 'summary' ? 'text-purple-400' : ''} />
-                  <span>Konspekt & Vazifalar</span>
-                  {selectedMeeting.action_items?.length ? (
-                    <span className="rounded-full bg-purple-500/20 px-2 py-0.2 text-[10.5px] text-purple-300 font-mono">
-                      {selectedMeeting.action_items.length}
-                    </span>
-                  ) : null}
+                  <span>Qisqacha Mazmun</span>
                 </button>
 
                 <button
@@ -1444,7 +1206,8 @@ export default function MeetingsWorkspace() {
                     )}
                   </div>
 
-                  {/* Key Decisions */}
+                  {/* Key Decisions (only shown if present) */}
+                  {selectedMeeting.decisions && selectedMeeting.decisions.length > 0 && (
                   <div className="rounded-2xl border border-white/[0.08] bg-[#12131d]/60 p-5 space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-[13px] font-bold text-emerald-400 uppercase tracking-wider font-mono">
@@ -1577,8 +1340,10 @@ export default function MeetingsWorkspace() {
                       </p>
                     ) : null}
                   </div>
+                  )}
 
-                  {/* Action Items / Tasks */}
+                  {/* Action Items / Tasks (only shown if present) */}
+                  {selectedMeeting.action_items && selectedMeeting.action_items.length > 0 && (
                   <div className="rounded-2xl border border-white/[0.08] bg-[#12131d]/60 p-5 space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-[13px] font-bold text-sky-400 uppercase tracking-wider font-mono">
@@ -1853,6 +1618,7 @@ export default function MeetingsWorkspace() {
                       </p>
                     ) : null}
                   </div>
+                  )}
 
                   {/* Key Takeaways */}
                   <div className="rounded-2xl border border-white/[0.08] bg-[#12131d]/60 p-5 space-y-3">
