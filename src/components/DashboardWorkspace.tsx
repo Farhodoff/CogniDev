@@ -24,9 +24,7 @@ import {
   X,
   Check,
   RotateCw,
-  Radio,
-  Zap,
-  Activity,
+  ChevronDown,
   Volume2,
   Mic,
 } from 'lucide-react';
@@ -105,13 +103,9 @@ export default function DashboardWorkspace() {
   // Real-time Dashboard Metrics Push State & Engine
   const {
     metrics: rtMetrics,
-    lastLatencyMs: rtLatencyMs,
-    lastPushedAt: rtPushedAt,
-    pushMetric: rtPushMetric,
-    reset: rtResetMetrics,
   } = useRealtimeMetricsStore();
-  const [showMetricsSimulator, setShowMetricsSimulator] = useState(false);
-  const [simulatorStatus, setSimulatorStatus] = useState<string | null>(null);
+  const [showAllActiveTasks, setShowAllActiveTasks] = useState(false);
+  const [showArchiveTasks, setShowArchiveTasks] = useState(false);
 
   // Clean up any legacy mock focus items stored in localStorage
   useEffect(() => {
@@ -558,171 +552,6 @@ ${realContext}`;
           <div className="lg:col-span-8 space-y-4 min-w-0">
             <DailyChecklist />
 
-            {/* Real-time Metrics Push Live Status Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-black/40 to-purple-500/10 border border-emerald-500/20 shadow-sm backdrop-blur-md">
-              <div className="flex items-center gap-2.5">
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-                </span>
-                <span className="font-mono text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
-                  <Activity size={12} className="text-emerald-400" />
-                  Real-Time Metrics Push
-                </span>
-                <span className="hidden sm:inline font-mono text-[10.5px] text-zinc-400 border-l border-white/10 pl-2">
-                  PUT /api/v1/metrics/:id
-                </span>
-                {rtPushedAt && (
-                  <span className="text-[10px] text-zinc-400 font-mono">
-                    • Yangilandi: {rtPushedAt}
-                  </span>
-                )}
-                {rtLatencyMs !== null && (
-                  <span className="font-mono text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded font-bold">
-                    {rtLatencyMs.toFixed(1)} ms (&lt; 90ms ✓)
-                  </span>
-                )}
-                {effectiveWeeklyOverview.isRealtimeOverride && (
-                  <span className="text-[10px] bg-amber-500/20 text-amber-300 font-mono px-1.5 py-0.5 rounded font-semibold">
-                    Live Override Active
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                {effectiveWeeklyOverview.isRealtimeOverride && (
-                  <button
-                    onClick={rtResetMetrics}
-                    className="text-[10.5px] font-medium text-zinc-400 hover:text-rose-300 transition"
-                  >
-                    Asliga qaytarish
-                  </button>
-                )}
-                <button
-                  onClick={() => setShowMetricsSimulator((v) => !v)}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-medium text-[11px] transition shadow-sm"
-                >
-                  <Radio size={12} className="text-emerald-400" />
-                  <span>Metrics Push Simulator</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Interactive Metrics Push Simulator */}
-            {showMetricsSimulator && (
-              <div className="rounded-2xl border border-emerald-500/30 bg-[#121319] p-4 shadow-xl space-y-3 animate-in fade-in zoom-in-95 duration-150">
-                <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
-                  <div className="flex items-center gap-2">
-                    <Zap size={14} className="text-amber-400" />
-                    <span className="text-xs font-bold text-white uppercase tracking-wider font-mono">
-                      Real-Time Metrics Push Simulator (&lt; 90ms Target)
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => setShowMetricsSimulator(false)}
-                    className="text-zinc-500 hover:text-white p-1"
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-
-                <p className="text-[11.5px] text-zinc-300">
-                  Ushbu panel <code className="text-emerald-400 font-mono font-bold">PUT /api/v1/metrics/:id</code> API endpointiga to‘g‘ridan-to‘g‘ri ma’lumotlarni yuboradi va unumdorlikni tekshiradi.
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                  <button
-                    onClick={async () => {
-                      setSimulatorStatus('Yuborilmoqda...');
-                      const res = await rtPushMetric('weekly-boost', {
-                        weeklyOverview: {
-                          completedCount: 22,
-                          totalHours: 36.5,
-                          projectsCount: 4,
-                          days: [
-                            { name: 'Du', heightPercent: 45, totalActivity: 5, isToday: false },
-                            { name: 'Se', heightPercent: 70, totalActivity: 8, isToday: false },
-                            { name: 'Ch', heightPercent: 95, totalActivity: 11, isToday: false },
-                            { name: 'Pa', heightPercent: 80, totalActivity: 9, isToday: true },
-                            { name: 'Ju', heightPercent: 60, totalActivity: 7, isToday: false },
-                            { name: 'Sh', heightPercent: 30, totalActivity: 3, isToday: false },
-                            { name: 'Ya', heightPercent: 20, totalActivity: 2, isToday: false },
-                          ],
-                        },
-                      });
-                      setSimulatorStatus(`✓ Weekly Overview Boost: ${res.latency_ms}ms (< 90ms)`);
-                    }}
-                    className="flex flex-col items-start gap-1 p-2.5 rounded-xl bg-white/[0.03] hover:bg-emerald-500/10 border border-white/10 hover:border-emerald-500/30 text-left transition group"
-                  >
-                    <span className="text-[11px] font-bold text-white group-hover:text-emerald-300">
-                      📊 Weekly Boost
-                    </span>
-                    <span className="text-[10px] text-zinc-400">
-                      22 ta vazifa, 36.5 soat, 7 kunlik chart
-                    </span>
-                  </button>
-
-                  <button
-                    onClick={async () => {
-                      setSimulatorStatus('Yuborilmoqda...');
-                      const res = await rtPushMetric('focus-sprint', {
-                        currentFocus: {
-                          items: [
-                            { id: 'f-sse', title: 'SSE 10 000 Sessions Concurrency Verified', status: 'completed', priority: 'urgent' },
-                            { id: 'f-sub90', title: 'Latency Guaranteed Sub-90ms Callbacks', status: 'in_progress', priority: 'high' },
-                            { id: 'f-doc', title: 'Developer Guide & Simulator Online', status: 'in_progress', priority: 'medium' },
-                          ],
-                        },
-                      });
-                      setSimulatorStatus(`✓ Focus Sprint: ${res.latency_ms}ms (< 90ms)`);
-                    }}
-                    className="flex flex-col items-start gap-1 p-2.5 rounded-xl bg-white/[0.03] hover:bg-emerald-500/10 border border-white/10 hover:border-emerald-500/30 text-left transition group"
-                  >
-                    <span className="text-[11px] font-bold text-white group-hover:text-emerald-300">
-                      🎯 Focus Sprint
-                    </span>
-                    <span className="text-[10px] text-zinc-400">
-                      3 ta tezkor jonli fokus vazifasi
-                    </span>
-                  </button>
-
-                  <button
-                    onClick={async () => {
-                      setSimulatorStatus('Yuborilmoqda...');
-                      const res = await rtPushMetric('progress-burst', {
-                        progressBar: {
-                          percentage: 92,
-                          label: 'Roadmap & Goals 92% Complete',
-                          roadmapProgress: 92,
-                        },
-                      });
-                      setSimulatorStatus(`✓ Progress Bar 92%: ${res.latency_ms}ms (< 90ms)`);
-                    }}
-                    className="flex flex-col items-start gap-1 p-2.5 rounded-xl bg-white/[0.03] hover:bg-emerald-500/10 border border-white/10 hover:border-emerald-500/30 text-left transition group"
-                  >
-                    <span className="text-[11px] font-bold text-white group-hover:text-emerald-300">
-                      ⚡ 92% Progress Bar
-                    </span>
-                    <span className="text-[10px] text-zinc-400">
-                      Roadmap va umumiy foiz 92% ga
-                    </span>
-                  </button>
-                </div>
-
-                {simulatorStatus && (
-                  <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-mono text-emerald-300">
-                    <span>{simulatorStatus}</span>
-                    <button
-                      onClick={rtResetMetrics}
-                      className="text-zinc-400 hover:text-white underline text-[10.5px]"
-                    >
-                      Asliga qaytarish
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
             {/* 1. Hero Scenic Banner */}
             <div
               className="relative overflow-hidden rounded-2xl border border-white/10 p-6 shadow-2xl min-h-[175px] flex items-center justify-between"
@@ -867,97 +696,36 @@ ${realContext}`;
 
                 return (
                   <div className="space-y-3">
-                    {/* Active Tasks List */}
+                    {/* Active Tasks List (Compact) */}
                     {activeTasks.length > 0 ? (
-                      <div className="divide-y divide-white/[0.04]">
-                        {activeTasks.map((t) => {
-                          const mainTag = t.tags?.[0] || 'Task';
-                          return (
-                            <div
-                              key={t.id}
-                              className="flex items-center justify-between gap-3 py-2.5 hover:bg-white/[0.02] px-2 rounded-xl transition group"
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <button
-                                  onClick={() => updateTaskStatus(t.id, 'completed')}
-                                  className="text-zinc-400 hover:text-blue-400 transition shrink-0"
-                                  title="Bajarildi deb belgilash va arxivga tushirish"
-                                >
-                                  <Circle size={17} className="text-zinc-500 hover:text-blue-400" />
-                                </button>
-                                <span className="text-[12.5px] truncate font-medium text-zinc-200">
-                                  {t.title}
-                                </span>
-                              </div>
-
-                              <div className="flex items-center gap-3 shrink-0">
-                                <span className="rounded-md bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 text-[10px] font-medium text-zinc-300">
-                                  {mainTag}
-                                </span>
-                                <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline-block">
-                                  {t.priority}
-                                </span>
-                                <button
-                                  onClick={() => deleteTask(t.id)}
-                                  title="O'chirish"
-                                  className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 p-1 transition"
-                                >
-                                  <Trash2 size={12} />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="py-4 text-center rounded-xl bg-emerald-500/[0.04] border border-emerald-500/15 text-[12px] text-emerald-300 flex items-center justify-center gap-2">
-                        <CheckCircle2 size={15} className="text-emerald-400" />
-                        <span>Barcha faol vazifalar bajarildi! Baraka toping 🚀</span>
-                      </div>
-                    )}
-
-                    {/* Dedicated Archive Section for Completed Tasks */}
-                    {completedTasks.length > 0 && (
-                      <div className="mt-3 pt-3 border-t border-white/[0.06]">
-                        <div className="flex items-center justify-between mb-2 px-1">
-                          <div className="flex items-center gap-2">
-                            <FolderArchive size={13} className="text-zinc-500" />
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                              Arxiv / Bajarilgan vazifalar
-                            </span>
-                            <span className="rounded-full bg-emerald-500/15 border border-emerald-500/25 px-2 py-0.2 text-[10px] font-semibold text-emerald-400">
-                              {completedTasks.length} ta
-                            </span>
-                          </div>
-                          <span className="text-[10.5px] text-zinc-500 italic hidden sm:inline">
-                            Qayta faollashtirish uchun belgilashni bosing
-                          </span>
-                        </div>
-
-                        <div className="divide-y divide-white/[0.03] rounded-xl bg-white/[0.015] border border-white/[0.04] p-1 opacity-75 hover:opacity-100 transition">
-                          {completedTasks.map((t) => {
-                            const mainTag = t.tags?.[0] || 'Vazifa';
+                      <div>
+                        <div className="divide-y divide-white/[0.04]">
+                          {(showAllActiveTasks ? activeTasks : activeTasks.slice(0, 6)).map((t) => {
+                            const mainTag = t.tags?.[0] || 'Task';
                             return (
                               <div
                                 key={t.id}
-                                className="flex items-center justify-between gap-3 py-2 px-2 hover:bg-white/[0.03] rounded-lg transition group"
+                                className="flex items-center justify-between gap-3 py-2 hover:bg-white/[0.02] px-2 rounded-xl transition group"
                               >
-                                <div className="flex items-center gap-3 min-w-0">
+                                <div className="flex items-center gap-2.5 min-w-0">
                                   <button
-                                    onClick={() => updateTaskStatus(t.id, 'active')}
-                                    className="text-emerald-400 hover:text-zinc-400 transition shrink-0"
-                                    title="Qayta faollashtirish"
+                                    onClick={() => updateTaskStatus(t.id, 'completed')}
+                                    className="text-zinc-400 hover:text-blue-400 transition shrink-0"
+                                    title="Bajarildi deb belgilash va arxivga tushirish"
                                   >
-                                    <CheckCircle2 size={16} className="text-emerald-400 fill-emerald-500/20" />
+                                    <Circle size={16} className="text-zinc-500 hover:text-blue-400" />
                                   </button>
-                                  <span className="text-[12px] truncate font-medium line-through text-zinc-500">
+                                  <span className="text-[12.5px] truncate font-medium text-zinc-200">
                                     {t.title}
                                   </span>
                                 </div>
 
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <span className="rounded-md bg-white/[0.04] border border-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-medium text-zinc-400">
+                                <div className="flex items-center gap-2.5 shrink-0">
+                                  <span className="rounded-md bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 text-[10px] font-medium text-zinc-300">
                                     {mainTag}
+                                  </span>
+                                  <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline-block">
+                                    {t.priority}
                                   </span>
                                   <button
                                     onClick={() => deleteTask(t.id)}
@@ -971,6 +739,85 @@ ${realContext}`;
                             );
                           })}
                         </div>
+                        {activeTasks.length > 6 && (
+                          <button
+                            onClick={() => setShowAllActiveTasks((v) => !v)}
+                            className="mt-2 w-full rounded-xl border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05] py-1.5 text-[11.5px] font-medium text-zinc-400 hover:text-zinc-200 transition"
+                          >
+                            {showAllActiveTasks
+                              ? 'Kamroq ko‘rsatish'
+                              : `Yana ${activeTasks.length - 6} ta vazifani ko‘rish (jami ${activeTasks.length})`}
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="py-4 text-center rounded-xl bg-emerald-500/[0.04] border border-emerald-500/15 text-[12px] text-emerald-300 flex items-center justify-center gap-2">
+                        <CheckCircle2 size={15} className="text-emerald-400" />
+                        <span>Barcha faol vazifalar bajarildi!</span>
+                      </div>
+                    )}
+
+                    {/* Compact Collapsible Archive Section for Completed Tasks */}
+                    {completedTasks.length > 0 && (
+                      <div className="mt-2 pt-2.5 border-t border-white/[0.06]">
+                        <button
+                          onClick={() => setShowArchiveTasks((v) => !v)}
+                          className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 hover:bg-white/[0.03] transition"
+                        >
+                          <div className="flex items-center gap-2">
+                            <FolderArchive size={13} className="text-zinc-500" />
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                              Arxiv · Bajarilgan vazifalar
+                            </span>
+                            <span className="rounded-full bg-emerald-500/15 border border-emerald-500/25 px-2 py-0.2 text-[10px] font-semibold text-emerald-400">
+                              {completedTasks.length} ta
+                            </span>
+                          </div>
+                          <ChevronDown
+                            size={14}
+                            className={`text-zinc-500 transition-transform ${showArchiveTasks ? 'rotate-180' : ''}`}
+                          />
+                        </button>
+
+                        {showArchiveTasks && (
+                          <div className="mt-1.5 max-h-[210px] overflow-y-auto divide-y divide-white/[0.03] rounded-xl bg-white/[0.015] border border-white/[0.04] p-1 scrollbar-thin">
+                            {completedTasks.map((t) => {
+                              const mainTag = t.tags?.[0] || 'Vazifa';
+                              return (
+                                <div
+                                  key={t.id}
+                                  className="flex items-center justify-between gap-2.5 py-1.5 px-2 hover:bg-white/[0.03] rounded-lg transition group"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <button
+                                      onClick={() => updateTaskStatus(t.id, 'active')}
+                                      className="text-emerald-400 hover:text-zinc-400 transition shrink-0"
+                                      title="Qayta faollashtirish"
+                                    >
+                                      <CheckCircle2 size={14} className="text-emerald-400 fill-emerald-500/20" />
+                                    </button>
+                                    <span className="text-[11.5px] truncate line-through text-zinc-500">
+                                      {t.title}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <span className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-zinc-400">
+                                      {mainTag}
+                                    </span>
+                                    <button
+                                      onClick={() => deleteTask(t.id)}
+                                      title="O'chirish"
+                                      className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 p-0.5 transition"
+                                    >
+                                      <Trash2 size={11} />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

@@ -19,6 +19,7 @@ export default function TaskStream() {
     updateTaskStatus,
     deleteTask,
     quickCapture,
+    setTaskModal,
     activeWorkspaceId,
     sortOrder,
     setSortOrder,
@@ -108,8 +109,16 @@ export default function TaskStream() {
           </div>
         </div>
 
-        {/* Saralash menyusi */}
-        <div className="relative">
+        {/* Saralash va batafsil qo'shish */}
+        <div className="relative flex items-center gap-1.5">
+          <button
+            onClick={() => setTaskModal(true)}
+            className="flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-500 px-2 py-1 text-[11px] font-semibold text-white transition shadow-sm"
+            title="Batafsil yangi vazifa qo'shish"
+          >
+            <Plus size={12} />
+            <span>Yangi</span>
+          </button>
           <button
             onClick={() => setSortOpen((v) => !v)}
             className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
@@ -301,12 +310,25 @@ export default function TaskStream() {
                 >
                   {t.title}
                 </p>
-                <div className="mt-0.5 flex items-center gap-2">
-                  <span className="font-mono text-[10px] text-zinc-500">
-                    {t.id}
+                <div className="mt-1 flex items-center gap-2 flex-wrap">
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[9.5px] font-medium ${
+                      t.priority === 'P0 Blocker' || t.priority === 'Critical'
+                        ? 'bg-rose-500/15 text-rose-300 border border-rose-500/25'
+                        : t.priority === 'High Priority'
+                        ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
+                        : 'bg-white/[0.05] text-zinc-400'
+                    }`}
+                  >
+                    {t.priority}
                   </span>
+                  {t.tags?.[0] && (
+                    <span className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-zinc-400">
+                      #{t.tags[0]}
+                    </span>
+                  )}
                   {t.updated_at && (
-                    <span className="text-[10px] text-zinc-600">
+                    <span className="text-[10px] text-zinc-600 ml-auto">
                       {t.updated_at.slice(0, 10)}
                     </span>
                   )}
