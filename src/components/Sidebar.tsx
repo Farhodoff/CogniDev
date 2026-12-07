@@ -218,8 +218,8 @@ export default function Sidebar() {
     },
 
     {
-      id: 'learning',
-      label: 'Learning',
+      id: 'roadmap',
+      label: 'Roadmap',
       icon: GraduationCap,
       count: roadmaps.length,
       onClick: () => {
@@ -254,7 +254,7 @@ export default function Sidebar() {
 
   const [showMoreNav, setShowMoreNav] = useState(false);
 
-  const primaryIds = new Set(['dashboard', 'tasks', 'inbox', 'calendar', 'notes', 'meetings']);
+  const primaryIds = new Set(['dashboard', 'tasks', 'inbox', 'calendar', 'notes', 'meetings', 'roadmap']);
   const visibleNav = navItems.filter((item) => item.id !== 'team' || isTeamCockpitEnabled());
   const primaryNav = visibleNav.filter((item) => primaryIds.has(item.id));
   const secondaryNav = visibleNav.filter((item) => !primaryIds.has(item.id));
@@ -268,7 +268,7 @@ export default function Sidebar() {
       (item.id === 'notes' && mainView === 'notes') ||
       (item.id === 'projects' && mainView === 'projects') ||
       (item.id === 'tasks' && mainView === 'stream') ||
-      (item.id === 'learning' && mainView === 'roadmap') ||
+      (item.id === 'roadmap' && mainView === 'roadmap') ||
       (item.id === 'meetings' && mainView === 'meetings') ||
       (item.id === 'reports' && mainView === 'retro');
 
