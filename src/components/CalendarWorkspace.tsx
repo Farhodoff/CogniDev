@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Trash2,
   AlertCircle,
-  ArrowRight,
   BarChart2,
   Sparkles,
   CalendarDays,
@@ -79,7 +78,7 @@ export default function CalendarWorkspace() {
     if (!dailyReportData) return;
     setIsSpeakingReport(true);
     await speakDailyReportAction(dailyReportData.voiceSummary || dailyReportData.reportMarkdown.slice(0, 300));
-    setHud('Ovozli xulosa o‘qib berilmoqda 🔊');
+    setHud('Ovozli xulosa o‘qib berilmoqda');
     setTimeout(() => setIsSpeakingReport(false), 8000);
   };
 
@@ -90,9 +89,9 @@ export default function CalendarWorkspace() {
     setIsSendingTelegram(false);
     setTelegramSentCount(count);
     if (count > 0) {
-      setHud(`Hisobot Telegramga yuborildi! (${count} ta qabul qiluvchi) 📲`);
+      setHud(`Hisobot Telegramga yuborildi (${count} ta qabul qiluvchi)`);
     } else {
-      setHud('Telegram bot sozlanmagan yoki token kiritilmagan ⚠️');
+      setHud('Telegram bot sozlanmagan yoki token kiritilmagan');
     }
   };
 
@@ -110,7 +109,7 @@ export default function CalendarWorkspace() {
       });
       rescheduled++;
     }
-    setHud(`${rescheduled} ta reja ertangi kalendarga ko‘chirildi! 🔄`);
+    setHud(`${rescheduled} ta reja ertangi kalendarga ko‘chirildi`);
     setShowDailyReportModal(false);
   };
 
@@ -118,6 +117,53 @@ export default function CalendarWorkspace() {
   const [newTitle, setNewTitle] = useState('');
   const [newStartTime, setNewStartTime] = useState('09:00');
   const [newEndTime, setNewEndTime] = useState('10:30');
+  const [inlineBlockTitle, setInlineBlockTitle] = useState('');
+  const [inlineStartTime, setInlineStartTime] = useState('09:00');
+  const [inlineEndTime, setInlineEndTime] = useState('10:00');
+  const [inlineCategory, setInlineCategory] = useState<'work' | 'study' | 'health' | 'personal'>('work');
+
+  const handleQuickAddInlineBlock = (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = inlineBlockTitle.trim();
+    if (!title) return;
+    const catColors: Record<typeof inlineCategory, string> = {
+      work: '#3b82f6',
+      study: '#f59e0b',
+      health: '#10b981',
+      personal: '#8b5cf6',
+    };
+    const catTags: Record<typeof inlineCategory, string> = {
+      work: '#Work',
+      study: '#Study',
+      health: '#Health',
+      personal: '#Personal',
+    };
+    addScheduleBlock({
+      title,
+      time_range: `${inlineStartTime} - ${inlineEndTime}`,
+      category: inlineCategory,
+      tag: catTags[inlineCategory],
+      color: catColors[inlineCategory],
+      done: false,
+    });
+    setInlineBlockTitle('');
+    setHud(`"${title}" bugungi rejaga qo‘shildi`);
+  };
+
+  const handleAttachTaskToCalendar = (taskTitle: string) => {
+    const now = new Date();
+    const startH = String(now.getHours()).padStart(2, '0');
+    const endH = String(Math.min(23, now.getHours() + 1)).padStart(2, '0');
+    addScheduleBlock({
+      title: taskTitle,
+      time_range: `${startH}:00 - ${endH}:00`,
+      category: 'work',
+      tag: '#Task',
+      color: '#3b82f6',
+      done: false,
+    });
+    setHud(`"${taskTitle.slice(0, 30)}" taqvimga biriktirildi`);
+  };
   const [newCategory, setNewCategory] = useState<'work' | 'study' | 'personal' | 'health'>('work');
   const [newTag, setNewTag] = useState('#Focus');
   const [newColor, setNewColor] = useState('#3b82f6');
@@ -450,6 +496,50 @@ export default function CalendarWorkspace() {
                   {completedBlocks}/{totalBlocks} bajarildi ({progressPercent}%)
                 </span>
               </div>
+
+              {/* Tezkor vaqt bloki qo'shish (Inline Time-Block) */}
+              <form onSubmit={handleQuickAddInlineBlock} className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.07] bg-black/30 p-2">
+                <input
+                  type="text"
+                  value={inlineBlockTitle}
+                  onChange={(e) => setInlineBlockTitle(e.target.value)}
+                  placeholder="Tezkor vaqt bloki (masalan: Backend API yozish)..."
+                  className="min-w-[180px] flex-1 bg-transparent px-2.5 py-1 text-[12px] text-white placeholder:text-zinc-500 focus:outline-none"
+                />
+                <div className="flex items-center gap-1 text-[11px] text-zinc-400">
+                  <input
+                    type="time"
+                    value={inlineStartTime}
+                    onChange={(e) => setInlineStartTime(e.target.value)}
+                    className="rounded-lg border border-white/10 bg-black/40 px-1.5 py-1 text-[11px] text-zinc-200 focus:outline-none"
+                  />
+                  <span>–</span>
+                  <input
+                    type="time"
+                    value={inlineEndTime}
+                    onChange={(e) => setInlineEndTime(e.target.value)}
+                    className="rounded-lg border border-white/10 bg-black/40 px-1.5 py-1 text-[11px] text-zinc-200 focus:outline-none"
+                  />
+                </div>
+                <select
+                  value={inlineCategory}
+                  onChange={(e) => setInlineCategory(e.target.value as any)}
+                  className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-zinc-200 focus:outline-none"
+                >
+                  <option value="work" className="bg-[#171822]">Ish</option>
+                  <option value="study" className="bg-[#171822]">O‘qish</option>
+                  <option value="health" className="bg-[#171822]">Sport</option>
+                  <option value="personal" className="bg-[#171822]">Shaxsiy</option>
+                </select>
+                <button
+                  type="submit"
+                  disabled={!inlineBlockTitle.trim()}
+                  className="flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-500 px-3 py-1 text-[11.5px] font-semibold text-white disabled:opacity-40 transition"
+                >
+                  <Plus size={12} />
+                  <span>Qo‘shish</span>
+                </button>
+              </form>
 
               {filteredBlocks.length === 0 ? (
                 <div className="py-12 text-center rounded-xl border border-dashed border-white/10 bg-white/[0.01]">
@@ -880,11 +970,21 @@ export default function CalendarWorkspace() {
                     }}
                     className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-2.5 hover:border-blue-500/30 hover:bg-white/[0.06] transition cursor-pointer group"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-1.5">
                       <p className="text-[11.5px] font-medium text-zinc-200 truncate group-hover:text-blue-300">
                         {task.title}
                       </p>
-                      <ArrowRight size={11} className="text-zinc-600 group-hover:text-blue-400 shrink-0 ml-1" />
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAttachTaskToCalendar(task.title);
+                        }}
+                        title="Bugungi vaqt jadvaliga qo‘shish"
+                        className="shrink-0 rounded-md border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-blue-300 hover:bg-blue-500/25 transition"
+                      >
+                        + Rejaga
+                      </button>
                     </div>
                     <div className="flex items-center gap-2 mt-1">
                       <span className="text-[9.5px] font-mono text-zinc-400">

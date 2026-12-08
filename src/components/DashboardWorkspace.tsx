@@ -199,7 +199,7 @@ export default function DashboardWorkspace() {
   // Time & Greeting
   const [greeting] = useState(() => {
     const h = new Date().getHours();
-    return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    return h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
   });
   const [todayDateStr] = useState(() =>
     new Date().toLocaleDateString('en-US', {
@@ -421,7 +421,7 @@ export default function DashboardWorkspace() {
     // 1. Agar foydalanuvchi bugungi tasklarini so'ragan bo'lsa:
     if (lower.includes('task') || lower.includes('vazifa')) {
       if (tasks.length === 0) {
-        setAiAssistantReply("Bugun uchun rejalashtirilgan vazifalar yo'q. Yangi vazifa qo'shish uchun yuqoridagi **+ Add Task** tugmasini bosing.");
+        setAiAssistantReply("Bugun uchun rejalashtirilgan vazifalar yo'q. Yangi vazifa qo'shish uchun **+ Vazifa qo‘shish** tugmasini bosing.");
         setIsAiSending(false);
         return;
       }
@@ -565,7 +565,7 @@ ${realContext}`;
 
               <div className="relative z-10 space-y-1.5 max-w-md">
                 <h1 className="text-2xl font-bold tracking-tight text-white drop-shadow-md">
-                  {greeting}, {userProfile.full_name || 'Dasturchi'} 👋
+                  {greeting}, {userProfile.full_name || 'Dasturchi'}
                 </h1>
                 <div className="pt-0.5">
                   <p className="text-[17px] font-bold text-amber-300 tracking-wide font-sans drop-shadow">
@@ -598,7 +598,7 @@ ${realContext}`;
                 </div>
                 <div>
                   <p className="text-xl font-bold text-white tracking-tight">{completedTasksCount}</p>
-                  <p className="text-[11px] text-zinc-400">Tasks done this week</p>
+                  <p className="text-[11px] text-zinc-400">Bu hafta bajarildi</p>
                 </div>
               </div>
 
@@ -608,7 +608,7 @@ ${realContext}`;
                 </div>
                 <div>
                   <p className="text-xl font-bold text-white tracking-tight">{studyActualHours}h</p>
-                  <p className="text-[11px] text-zinc-400">Study time this week</p>
+                  <p className="text-[11px] text-zinc-400">O‘qish vaqti (hafta)</p>
                 </div>
               </div>
 
@@ -618,7 +618,7 @@ ${realContext}`;
                 </div>
                 <div>
                   <p className="text-xl font-bold text-white tracking-tight">{workActualHours}h</p>
-                  <p className="text-[11px] text-zinc-400">Work time this week</p>
+                  <p className="text-[11px] text-zinc-400">Ish vaqti (hafta)</p>
                 </div>
               </div>
 
@@ -628,27 +628,27 @@ ${realContext}`;
                 </div>
                 <div>
                   <p className="text-xl font-bold text-white tracking-tight">{completedGoalsCount} / {goals.length || 0}</p>
-                  <p className="text-[11px] text-zinc-400">Goals progress this week</p>
+                  <p className="text-[11px] text-zinc-400">Haftalik maqsadlar</p>
                 </div>
               </div>
             </div>
 
-            {/* 3. Today's Tasks (Real User Tasks) */}
+            {/* 3. Bugungi vazifalar */}
             <div className="rounded-2xl border border-white/[0.07] bg-[#121319]/90 p-4 shadow-sm space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CalendarIcon size={16} className="text-zinc-400" />
-                  <h2 className="text-[14px] font-bold text-white">Today's Tasks</h2>
+                  <h2 className="text-[14px] font-bold text-white">Bugungi vazifalar</h2>
                 </div>
 
                 {/* Filter tabs with real dynamic counts */}
                 <div className="flex items-center gap-1">
                   {[
-                    { id: 'all', label: `All ${tasks.length}` },
-                    { id: 'work', label: `Work ${workTasksCount}` },
-                    { id: 'study', label: `Study ${studyTasksCount}` },
-                    { id: 'personal', label: `Personal ${personalTasksCount}` },
-                    { id: 'other', label: `Other ${otherTasksCount}` },
+                    { id: 'all', label: `Barchasi ${tasks.length}` },
+                    { id: 'work', label: `Ish ${workTasksCount}` },
+                    { id: 'study', label: `O‘qish ${studyTasksCount}` },
+                    { id: 'personal', label: `Shaxsiy ${personalTasksCount}` },
+                    { id: 'other', label: `Boshqa ${otherTasksCount}` },
                   ].map((tab) => (
                     <button
                       key={tab.id}
@@ -669,7 +669,7 @@ ${realContext}`;
                   className="flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-500 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm transition"
                 >
                   <Plus size={12} />
-                  <span>Add Task</span>
+                  <span>Vazifa qo‘shish</span>
                 </button>
               </div>
 
