@@ -436,9 +436,11 @@ export async function fetchUserPrsAndIssues(
 
   // Helper to fetch search endpoint safely
   async function searchGitHub(query: string, category: GitHubPrOrIssue['category']) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
     try {
       const url = `https://api.github.com/search/issues?q=${encodeURIComponent(query)}&sort=updated&per_page=15`;
-      const res = await fetch(url, { headers });
+      const res = await fetch(url, { headers, signal: controller.signal });
       if (!res.ok) return;
       const data = await res.json();
       if (!data.items || !Array.isArray(data.items)) return;
@@ -467,6 +469,8 @@ export async function fetchUserPrsAndIssues(
       }
     } catch (err) {
       console.warn(`[fetchUserPrsAndIssues] Query failed: "${query}":`, err);
+    } finally {
+      clearTimeout(timeout);
     }
   }
 

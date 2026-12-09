@@ -20,6 +20,12 @@ import {
 import { useSynapse } from '../lib/store';
 import { dumpDatabase, restoreDatabase, type VaultDump } from '../lib/db';
 import { exportVaultFile, isTauri, parseVault, pickVaultFileContents } from '../lib/vault';
+import {
+  getAutoBackupStatus,
+  runAutoBackup,
+  setAutoBackupEnabled,
+  type AutoBackupStatus,
+} from '../lib/autoBackup';
 
 interface BackupModalProps {
   open: boolean;
@@ -60,8 +66,20 @@ export default function BackupModal({ open, onClose, initialTab = 'status' }: Ba
   const [importFileName, setImportFileName] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [successMsg, setSuccessMsg] = useState<string>('');
+  const [autoBackupStatus, setAutoBackupStatus] = useState<AutoBackupStatus>(getAutoBackupStatus());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAutoBackupNow = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErrorMsg('');
+    const status = await runAutoBackup(true);
+    setAutoBackupStatus(status);
+    if (status.lastError) setErrorMsg(`Avtomatik zaxira: ${status.lastError}`);
+    else setSuccessMsg(`Zaxira yaratildi: ${status.lastFileName}`);
+    setBusy(false);
+  };
 
   if (!open) return null;
 
@@ -283,6 +301,41 @@ export default function BackupModal({ open, onClose, initialTab = 'status' }: Ba
           {/* TAB 1: STATUS */}
           {activeTab === 'status' && (
             <div className="space-y-4">
+              <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.04] p-4 space-y-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div>
+                    <h3 className="text-[12.5px] font-bold text-cyan-100">Kunlik avtomatik zaxira</h3>
+                    <p className="mt-0.5 text-[11px] text-zinc-400">
+                      AppData ichida oxirgi 7 ta xavfsiz JSON nusxa saqlanadi. API kalitlari zaxiraga kiritilmaydi.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAutoBackupStatus(setAutoBackupEnabled(!autoBackupStatus.enabled))}
+                    className={`ml-auto rounded-full px-3 py-1 text-[10.5px] font-semibold ${autoBackupStatus.enabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-400'}`}
+                  >
+                    {autoBackupStatus.enabled ? 'Yoqilgan' : 'O‘chiq'}
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5">
+                  <span className="font-mono text-[10.5px] text-zinc-400">
+                    {autoBackupStatus.lastSuccessAt
+                      ? `Oxirgi nusxa: ${new Date(autoBackupStatus.lastSuccessAt).toLocaleString()} · ${autoBackupStatus.lastFileName}`
+                      : 'Hali avtomatik zaxira yaratilmagan'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAutoBackupNow}
+                    disabled={busy || !isTauri}
+                    className="rounded-lg border border-cyan-500/25 bg-cyan-500/10 px-3 py-1.5 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-40"
+                  >
+                    {busy ? 'Yaratilmoqda…' : 'Hozir zaxiralash'}
+                  </button>
+                </div>
+                {autoBackupStatus.lastError && (
+                  <p className="text-[10.5px] text-rose-300">Oxirgi xato: {autoBackupStatus.lastError}</p>
+                )}
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="p-4 rounded-xl border border-white/[0.08] bg-white/[0.02] space-y-2">
                   <div className="flex items-center justify-between">

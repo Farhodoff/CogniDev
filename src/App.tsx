@@ -39,6 +39,7 @@ const DeveloperHealthModal = lazy(() => import('./components/DeveloperHealthModa
 const RubberDuckModal = lazy(() => import('./components/RubberDuckModal'));
 import { useFocusStore } from './lib/focusStore';
 import { initGlobalQuickCaptureListener } from './lib/quickCapture';
+import { runAutoBackup } from './lib/autoBackup';
 
 export default function App() {
   const {
@@ -60,7 +61,9 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
-    init();
+    void init().then(() => runAutoBackup()).catch((error) => {
+      console.warn('[AutoBackup] initialization failed:', error);
+    });
     let unlisten: (() => void) | undefined;
     listen<{ id: string; timestamp: number; metrics: unknown }>('metrics_update', (event) => {
       const payload = event.payload;
