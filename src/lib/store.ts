@@ -1189,12 +1189,8 @@ export const useSynapse = create<SynapseState>((set, get) => ({
       task.learning_goal_id === linkedGoalId ? { ...task, learning_goal_id: null } : task
     );
 
-    if (get().dbMode === 'sqlite') {
-      await Promise.all(linkedTasks.map((task) => updateTaskLearningGoal(task.id, null)));
-      await deleteRoadmapFromDb(roadmapId);
-      await deleteLearningGoalFromDb(linkedGoalId);
-    }
-
+    // Remove it from the UI and local fallback immediately. Database cleanup
+    // must not make the confirmation dialog appear frozen.
     saveStoredRoadmaps(remaining);
     saveStoredFlashcards(remainingFlashcards);
     saveStoredTasks(updatedTasks);
@@ -1208,6 +1204,21 @@ export const useSynapse = create<SynapseState>((set, get) => ({
       tasks: updatedTasks,
     });
     get().setHud("Yo‘l xaritasi va unga bog‘langan o‘quv ma’lumotlari o‘chirildi");
+
+    if (get().dbMode === 'sqlite') {
+      const taskResults = await Promise.allSettled(
+        linkedTasks.map((task) => updateTaskLearningGoal(task.id, null))
+      );
+      const entityResults = await Promise.allSettled([
+        deleteRoadmapFromDb(roadmapId),
+        deleteLearningGoalFromDb(linkedGoalId),
+      ]);
+      const failures = [...taskResults, ...entityResults].filter((result) => result.status === 'rejected');
+      if (failures.length > 0) {
+        console.error('[Store] Roadmap database cleanup failed:', failures);
+        throw new Error(`Roadmap database cleanup failed (${failures.length})`);
+      }
+    }
   },
 
   updateRoadmap: async (roadmapId, updates) => {

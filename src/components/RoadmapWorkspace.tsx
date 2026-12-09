@@ -93,6 +93,7 @@ export default function RoadmapWorkspace() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showAddMilestoneModal, setShowAddMilestoneModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeletingRoadmap, setIsDeletingRoadmap] = useState(false);
   const [showEditRoadmapModal, setShowEditRoadmapModal] = useState(false);
 
   // Markdown editor modal state
@@ -390,9 +391,18 @@ export default function RoadmapWorkspace() {
 
   // Delete current roadmap
   const handleDeleteCurrentRoadmap = async () => {
-    if (!currentRoadmap) return;
-    await deleteRoadmap(currentRoadmap.id);
+    if (!currentRoadmap || isDeletingRoadmap) return;
+    const roadmapId = currentRoadmap.id;
+    setIsDeletingRoadmap(true);
     setShowDeleteConfirm(false);
+    try {
+      await deleteRoadmap(roadmapId);
+    } catch (error) {
+      console.error('[Roadmap] Delete persistence failed:', error);
+      setHud("Yo‘l xaritasi o‘chirildi, lekin bazani tozalashda xato yuz berdi");
+    } finally {
+      setIsDeletingRoadmap(false);
+    }
   };
 
   // Open Edit Roadmap Modal
@@ -2018,9 +2028,10 @@ export default function RoadmapWorkspace() {
               <button
                 type="button"
                 onClick={handleDeleteCurrentRoadmap}
-                className="rounded-xl bg-red-600 hover:bg-red-500 px-4 py-2 text-[12px] font-semibold text-white shadow-lg transition"
+                disabled={isDeletingRoadmap}
+                className="rounded-xl bg-red-600 hover:bg-red-500 px-4 py-2 text-[12px] font-semibold text-white shadow-lg transition disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Ha, O‘chirish
+                {isDeletingRoadmap ? 'O‘chirilmoqda…' : 'Ha, O‘chirish'}
               </button>
             </div>
           </div>
