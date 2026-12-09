@@ -948,6 +948,11 @@ export async function deleteRoadmapFromDb(id: string): Promise<void> {
   await db.execute('DELETE FROM roadmaps WHERE id = $1', [id]);
 }
 
+export async function deleteLearningGoalFromDb(id: string): Promise<void> {
+  const db = await getDb();
+  await db.execute('DELETE FROM learning_goals WHERE id = $1', [id]);
+}
+
 // ── Daily Learning Logs ─────────────────────────────────────────────────────
 
 export async function fetchLearningLogs(roadmapId?: string): Promise<LearningLog[]> {

@@ -235,6 +235,11 @@ export default function AiProvidersModal({ open, onClose }: { open: boolean; onC
                     </span>
                   )}
                 </div>
+                {p.id === 'muse' && (
+                  <p className="mt-2 rounded-lg border border-blue-500/15 bg-blue-500/[0.05] px-2.5 py-1.5 text-[10.5px] leading-relaxed text-blue-200/70">
+                    Meta Model API · <span className="font-mono">https://api.meta.ai/v1</span> · Bearer <span className="font-mono">LLM_…</span> · tavsiya etilgan model: <span className="font-mono">muse-spark-1.3</span>
+                  </p>
+                )}
               </div>
             );
           })}

@@ -547,13 +547,24 @@ export default function RoadmapWorkspace() {
                 {currentRoadmap?.title || "Dasturchi Yo‘l Xaritasi"}
               </h1>
               {currentRoadmap && (
-                <button
-                  onClick={handleOpenEditRoadmap}
-                  className="rounded-lg p-1 text-zinc-400 hover:text-amber-300 hover:bg-white/[0.06] transition shrink-0"
-                  title="Yo‘l xaritasi nomini tahrirlash"
-                >
-                  <Pencil size={12} />
-                </button>
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <button
+                    onClick={handleOpenEditRoadmap}
+                    className="rounded-lg p-1 text-zinc-400 hover:text-amber-300 hover:bg-white/[0.06] transition"
+                    title="Yo‘l xaritasi nomini tahrirlash"
+                    aria-label="Yo‘l xaritasini tahrirlash"
+                  >
+                    <Pencil size={12} />
+                  </button>
+                  <button
+                    onClick={() => setShowDeleteConfirm(true)}
+                    className="rounded-lg p-1 text-zinc-500 hover:text-rose-300 hover:bg-rose-500/10 transition"
+                    title="Yo‘l xaritasini o‘chirish"
+                    aria-label="Yo‘l xaritasini o‘chirish"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
               )}
             </div>
             <p className="text-[12px] text-zinc-400 truncate max-w-[400px]">
@@ -1991,7 +2002,10 @@ export default function RoadmapWorkspace() {
               </h3>
             </div>
             <p className="text-[13px] text-zinc-300">
-              Haqiqatan ham <strong className="text-white">"{currentRoadmap?.title}"</strong> yo‘l xaritasini va undagi barcha mavzularni o‘chirmoqchimisiz?
+              Haqiqatan ham <strong className="text-white">"{currentRoadmap?.title}"</strong> yo‘l xaritasini o‘chirmoqchimisiz?
+            </p>
+            <p className="rounded-xl border border-red-500/15 bg-red-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-red-200/80">
+              Uning barcha bosqichlari, kunlik learning loglari, Learning Goal’i va flashcardlari ham o‘chiriladi. Bu amalni ortga qaytarib bo‘lmaydi.
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

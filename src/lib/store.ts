@@ -90,6 +90,7 @@ import {
   fetchRoadmaps,
   upsertRoadmap,
   deleteRoadmapFromDb,
+  deleteLearningGoalFromDb,
   fetchLearningLogs,
   insertLearningLog,
   fetchLearningGoals,
@@ -1177,14 +1178,36 @@ export const useSynapse = create<SynapseState>((set, get) => ({
   },
 
   deleteRoadmap: async (roadmapId) => {
+    const linkedGoalId = `goal-from-roadmap:${roadmapId}`;
     const remaining = get().roadmaps.filter((r) => r.id !== roadmapId);
     const sel = get().selectedRoadmapId === roadmapId ? remaining[0]?.id ?? null : get().selectedRoadmapId;
-    saveStoredRoadmaps(remaining);
-    set({ roadmaps: remaining, selectedRoadmapId: sel });
+    const remainingLogs = get().learningLogs.filter((log) => log.roadmap_id !== roadmapId);
+    const remainingGoals = get().learningGoals.filter((goal) => goal.id !== linkedGoalId);
+    const remainingFlashcards = get().flashcards.filter((card) => card.roadmap_id !== roadmapId);
+    const linkedTasks = get().tasks.filter((task) => task.learning_goal_id === linkedGoalId);
+    const updatedTasks = get().tasks.map((task) =>
+      task.learning_goal_id === linkedGoalId ? { ...task, learning_goal_id: null } : task
+    );
+
     if (get().dbMode === 'sqlite') {
-      await deleteRoadmapFromDb(roadmapId).catch(() => {});
+      await Promise.all(linkedTasks.map((task) => updateTaskLearningGoal(task.id, null)));
+      await deleteRoadmapFromDb(roadmapId);
+      await deleteLearningGoalFromDb(linkedGoalId);
     }
-    get().setHud("Yo‘l xaritasi o‘chirildi");
+
+    saveStoredRoadmaps(remaining);
+    saveStoredFlashcards(remainingFlashcards);
+    saveStoredTasks(updatedTasks);
+    localStorage.setItem('cognidev_learning_goals_v1', JSON.stringify(remainingGoals));
+    set({
+      roadmaps: remaining,
+      selectedRoadmapId: sel,
+      learningLogs: remainingLogs,
+      learningGoals: remainingGoals,
+      flashcards: remainingFlashcards,
+      tasks: updatedTasks,
+    });
+    get().setHud("Yo‘l xaritasi va unga bog‘langan o‘quv ma’lumotlari o‘chirildi");
   },
 
   updateRoadmap: async (roadmapId, updates) => {

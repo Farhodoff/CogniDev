@@ -25,7 +25,7 @@ export const PROVIDERS: ProviderDef[] = [
   { id: 'groq', name: 'Groq (Open-Source)', modelDefault: 'llama-3.3-70b-versatile', keyHint: 'gsk_… (console.groq.com)', keyUrl: 'https://console.groq.com/keys' },
   { id: 'openrouter', name: 'OpenRouter', modelDefault: 'deepseek/deepseek-r1', keyHint: 'sk-or-… (openrouter.ai)', keyUrl: 'https://openrouter.ai/keys' },
   { id: 'llama', name: 'Llama (Meta)', modelDefault: 'Llama-4-Scout-17B-16E-Instruct', keyHint: 'LLM… (llama.developer.meta.com)', keyUrl: 'https://llama.developer.meta.com/' },
-  { id: 'muse', name: 'Muse', modelDefault: 'muse-spark-1.3', keyHint: 'MODEL_API_KEY (api.meta.ai)', keyUrl: 'https://api.meta.ai/' },
+  { id: 'muse', name: 'Muse (Meta Model API)', modelDefault: 'muse-spark-1.3', keyHint: 'LLM_… (Meta Model API key)', keyUrl: 'https://api.meta.ai/' },
 ];
 
 export interface ProviderState {
@@ -531,6 +531,40 @@ async function testDeepSeekDirect(key: string, model: string): Promise<{ ok: boo
   }
 }
 
+async function testMuseDirect(key: string, model: string): Promise<{ ok: boolean; detail: string }> {
+  if (!key.startsWith('LLM_')) {
+    return { ok: false, detail: 'Muse API kaliti LLM_ bilan boshlanishi kerak' };
+  }
+  try {
+    const { ctrl, done } = await withTimeout(15000);
+    const res = await fetch('https://api.meta.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: 'Reply with exactly: ok' }],
+        stream: false,
+      }),
+      signal: ctrl.signal,
+    });
+    done();
+    if (res.ok) return { ok: true, detail: `Ulandi ✓ (${model})` };
+
+    const data = await res.json().catch(() => null);
+    const msg = data?.error?.message || `HTTP ${res.status}`;
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, detail: 'Muse API kaliti yaroqsiz yoki ruxsati yetarli emas' };
+    }
+    if (res.status === 404 || msg.toLowerCase().includes('model')) {
+      return { ok: false, detail: `Model '${model}' topilmadi. muse-spark-1.3 ni tanlang` };
+    }
+    if (res.status === 429) return { ok: false, detail: 'Muse API rate limit yoki balans cheklovi' };
+    return { ok: false, detail: `Muse xatoligi: ${msg.slice(0, 80)}` };
+  } catch (err: unknown) {
+    return { ok: false, detail: `Muse tarmoq xatosi: ${err instanceof Error ? err.message : 'Ulanib bo‘lmadi'}` };
+  }
+}
+
 /** Quick connectivity check for the Test button. */
 export async function testProvider(id: CloudProviderId): Promise<{ ok: boolean; detail: string }> {
   const s = getProvider(id);
@@ -540,13 +574,13 @@ export async function testProvider(id: CloudProviderId): Promise<{ ok: boolean; 
 
   if (id === 'gemini') return testGeminiDirect(key, model);
   if (id === 'deepseek') return testDeepSeekDirect(key, model);
+  if (id === 'muse') return testMuseDirect(key, model);
 
   const text = await (async () => {
     if (id === 'claude') return chatClaude('Reply with exactly: ok', '', key, model);
     if (id === 'openai') return chatOpenAI('Reply with exactly: ok', '', key, model);
     if (id === 'groq') return chatGroq('Reply with exactly: ok', '', key, model);
     if (id === 'openrouter') return chatOpenRouter('Reply with exactly: ok', '', key, model);
-    if (id === 'muse') return chatMuse('Reply with exactly: ok', '', key, model);
     return chatLlama('Reply with exactly: ok', '', key, model);
   })();
   if (text) return { ok: true, detail: `Ulandi ✓ (${model})` };
