@@ -49,7 +49,6 @@ export default function App() {
     setQuickCaptureModal,
     showDeveloperHealthModal,
     setDeveloperHealthModal,
-    showRubberDuckModal,
     setRubberDuckModal,
     openVoiceStandup,
     selectedTaskId,
@@ -98,7 +97,7 @@ export default function App() {
         const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
         if (!typing) {
           e.preventDefault();
-          setRubberDuckModal(!showRubberDuckModal);
+          setRubberDuckModal(!useSynapse.getState().showRubberDuckModal);
         }
       }
       // ⌘G → Toggle GitHub Hub & AI Task Synthesizer
@@ -148,7 +147,7 @@ export default function App() {
       cleanupQuickCapture();
       unlisten?.();
     };
-  }, [init, setTaskModal, setGitHubModal, setMainView, setQuickCaptureModal, openVoiceStandup, toggleAiDrawer]);
+  }, [init, setTaskModal, setGitHubModal, setMainView, setQuickCaptureModal, openVoiceStandup, toggleAiDrawer, setRubberDuckModal]);
 
   // Escape clears the header search when the palette is closed.
   useEffect(() => {

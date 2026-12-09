@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Mic,
   MicOff,
@@ -129,6 +129,23 @@ export default function VoiceStandupModal({
 
   const stageConfig = stageConfigMap[stage] || stageConfigMap.morning_10;
 
+  const stopRecording = useCallback(() => {
+    setIsRecording(false);
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (recognizerRef.current) {
+      try {
+        const finalText = recognizerRef.current.stop()?.trim();
+        if (finalText) {
+          setTranscript((current) => finalText.length > current.length ? finalText : current);
+        }
+      } catch {}
+      recognizerRef.current = null;
+    }
+  }, []);
+
   // Speak prompt on modal open
   useEffect(() => {
     if (isOpen) {
@@ -143,7 +160,7 @@ export default function VoiceStandupModal({
     } else {
       stopRecording();
     }
-  }, [isOpen, stage]);
+  }, [isOpen, stageConfig.question, stopRecording]);
 
   const handleClose = () => {
     stopRecording();
@@ -169,23 +186,6 @@ export default function VoiceStandupModal({
       rec.start();
     } catch (err) {
       console.warn('[VoiceStandup] speech recognition start error:', err);
-    }
-  };
-
-  const stopRecording = () => {
-    setIsRecording(false);
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    if (recognizerRef.current) {
-      try {
-        const finalText = recognizerRef.current.stop();
-        if (finalText && finalText.trim().length > transcript.length) {
-          setTranscript(finalText.trim());
-        }
-      } catch {}
-      recognizerRef.current = null;
     }
   };
 

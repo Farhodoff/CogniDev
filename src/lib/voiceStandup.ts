@@ -113,7 +113,7 @@ function fallbackMorningVoiceStandup(transcript: string): MorningVoiceStandupRes
   // Strip common conversational prefixes/suffixes
   text = text
     .replace(/^(bugun\s+|men\s+bugun\s+|ertalab\s+|rejam\s+)/i, '')
-    .replace(/(yozmoqchiman|qilmoqchiman|yozaman|bajaraman|qilaman|ishlayman|kerak)[\.\!]?$/i, '')
+    .replace(/(yozmoqchiman|qilmoqchiman|yozaman|bajaraman|qilaman|ishlayman|kerak)[.!]?$/i, '')
     .trim();
 
   // Split multiple tasks by 'va', 'hamda', ',', ';', 'keyin'

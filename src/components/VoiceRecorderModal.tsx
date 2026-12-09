@@ -279,9 +279,6 @@ export default function VoiceRecorderModal({
     rec.start();
   }
 
-  const displayText =
-    finalTranscript + (transcript ? ` <span className="text-zinc-500 italic">${transcript}</span>` : '');
-
   async function onSave() {
     const fullText = (finalTranscript + transcript).trim();
     if (!fullText) {
@@ -627,10 +624,12 @@ export default function VoiceRecorderModal({
               )}
             </div>
 
-            <div
-              className="font-mono text-[13px] leading-relaxed text-zinc-200 min-h-[60px] whitespace-pre-wrap"
-              dangerouslySetInnerHTML={{ __html: displayText }}
-            />
+            <div className="font-mono text-[13px] leading-relaxed text-zinc-200 min-h-[60px] whitespace-pre-wrap">
+              {finalTranscript}
+              {transcript && (
+                <span className="text-zinc-500 italic">{finalTranscript ? ' ' : ''}{transcript}</span>
+              )}
+            </div>
           </div>
 
           {/* AI Intent Analysis Card */}
