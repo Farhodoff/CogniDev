@@ -9,12 +9,12 @@ import { keychainDelete, keychainGet, keychainSet, migrateLegacySecrets } from '
 import { routeAi } from './aiRouter';
 
 let jevSessionKey = '';
-void migrateLegacySecrets();
 
 /** Synchronous compatibility accessor: only exposes the current in-memory session value. */
 export function getJevKey(): string { return jevSessionKey; }
 export async function loadJevKey(): Promise<string> {
   if (jevSessionKey) return jevSessionKey;
+  await migrateLegacySecrets();
   jevSessionKey = (await keychainGet('jev'))?.trim() ?? '';
   return jevSessionKey;
 }

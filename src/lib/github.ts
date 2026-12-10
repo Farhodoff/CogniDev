@@ -85,11 +85,11 @@ export interface GitHubAiReport {
 
 const STORAGE_KEY_USERNAME = 'cognidev_gh_username';
 let githubTokenSession = '';
-void migrateLegacySecrets();
 
 /** Sync compatibility accessor; persistent token loading is explicit and async. */
 export function getStoredGitHubToken(): string | null { return githubTokenSession || null; }
 export async function loadStoredGitHubToken(): Promise<string | null> {
+  await migrateLegacySecrets();
   if (!githubTokenSession) githubTokenSession = (await keychainGet('github'))?.trim() ?? '';
   return githubTokenSession || null;
 }

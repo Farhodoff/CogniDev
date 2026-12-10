@@ -21,7 +21,7 @@ import {
 import { useSynapse } from '../lib/store';
 import type { Task } from '../lib/types';
 import { callAi } from '../lib/ai';
-import { fetchUserPrsAndIssues, loadStoredGitHubToken, type GitHubPrOrIssue } from '../lib/github';
+import { fetchUserPrsAndIssues, getStoredGitHubToken, type GitHubPrOrIssue } from '../lib/github';
 import { parseNaturalTimeToIso } from '../lib/notifications';
 
 interface InboxNotification {
@@ -74,7 +74,9 @@ export default function InboxWorkspace() {
   const loadGitHubItems = async () => {
     setGithubLoading(true);
     try {
-      const token = await loadStoredGitHubToken();
+      // Do not read macOS Keychain merely because Inbox opened. That causes a
+      // system password prompt on every unsigned development build/update.
+      const token = getStoredGitHubToken();
       const username = userProfile?.full_name || null;
       const items = await fetchUserPrsAndIssues(token, username);
       setGithubItems(items);

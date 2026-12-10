@@ -40,7 +40,6 @@ type StoredProviders = Partial<Record<CloudProviderId, { enabled?: boolean; mode
 
 const LS_KEY = 'cognidev.ai.providers.v1';
 const secretCache = new Map<CloudProviderId, string>();
-void migrateLegacySecrets();
 
 function loadAll(): StoredProviders {
   try {
@@ -75,6 +74,7 @@ export function getProvider(id: CloudProviderId): ProviderState {
 export async function getProviderKey(id: CloudProviderId): Promise<string> {
   const cached = secretCache.get(id);
   if (cached) return cached;
+  await migrateLegacySecrets();
   const key = (await keychainGet(`provider:${id}`))?.trim() ?? '';
   if (key) secretCache.set(id, key);
   return key;

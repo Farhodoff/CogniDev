@@ -1,9 +1,23 @@
 use keyring::Entry;
 use rand::{distributions::Alphanumeric, Rng};
+use std::sync::{Mutex, OnceLock};
 
 const KEYRING_SERVICE: &str = "com.cognidev.desktop";
-const METRICS_TOKEN_ACCOUNT: &str = "metrics-token";
-const METRICS_PORT_ACCOUNT: &str = "metrics-port";
+
+struct RuntimeMetricsConfig {
+    token: String,
+    port: u16,
+}
+
+fn runtime_metrics() -> &'static Mutex<RuntimeMetricsConfig> {
+    static CONFIG: OnceLock<Mutex<RuntimeMetricsConfig>> = OnceLock::new();
+    CONFIG.get_or_init(|| {
+        Mutex::new(RuntimeMetricsConfig {
+            token: generate_metrics_token(),
+            port: 8787,
+        })
+    })
+}
 
 fn entry(account: &str) -> Result<Entry, String> {
     Entry::new(KEYRING_SERVICE, account).map_err(|e| format!("Keychain entry yaratilmadi: {e}"))
@@ -39,34 +53,37 @@ pub fn generate_metrics_token() -> String {
 }
 
 pub fn metrics_token() -> Result<String, String> {
-    if let Some(token) = get_secret(METRICS_TOKEN_ACCOUNT)? {
-        return Ok(token);
-    }
-    let token = generate_metrics_token();
-    set_secret(METRICS_TOKEN_ACCOUNT, &token)?;
-    Ok(token)
+    runtime_metrics()
+        .lock()
+        .map(|config| config.token.clone())
+        .map_err(|_| "Metrics sozlamalari qulflandi".to_string())
 }
 
 pub fn regenerate_metrics_token() -> Result<String, String> {
     let token = generate_metrics_token();
-    set_secret(METRICS_TOKEN_ACCOUNT, &token)?;
+    runtime_metrics()
+        .lock()
+        .map_err(|_| "Metrics sozlamalari qulflandi".to_string())?
+        .token = token.clone();
     Ok(token)
 }
 
 pub fn metrics_port() -> Result<u16, String> {
-    match get_secret(METRICS_PORT_ACCOUNT)? {
-        Some(value) => value
-            .parse::<u16>()
-            .map_err(|_| "Metrics port noto'g'ri".to_string()),
-        None => Ok(8787),
-    }
+    runtime_metrics()
+        .lock()
+        .map(|config| config.port)
+        .map_err(|_| "Metrics sozlamalari qulflandi".to_string())
 }
 
 pub fn set_metrics_port(port: u16) -> Result<(), String> {
     if port == 0 {
         return Err("Metrics port 0 bo'lishi mumkin emas".to_string());
     }
-    set_secret(METRICS_PORT_ACCOUNT, &port.to_string())
+    runtime_metrics()
+        .lock()
+        .map_err(|_| "Metrics sozlamalari qulflandi".to_string())?
+        .port = port;
+    Ok(())
 }
 
 #[tauri::command]
