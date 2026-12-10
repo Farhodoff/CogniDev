@@ -2819,10 +2819,19 @@ Iltimos, ${currentUserName} (${currentUserTitle}) uchun bugungi kungi qisqa, pro
     } else if (roadmaps.length > 0) {
       const map = new Map<string, RoadmapItem>();
       for (const r of roadmaps) map.set(r.id, r);
-      for (const r of memoryOrStoredRoadmaps) {
-        if (!map.has(r.id)) {
-          map.set(r.id, r);
-          upsertRoadmap(r).catch(() => {});
+      for (const localRoadmap of memoryOrStoredRoadmaps) {
+        const dbRoadmap = map.get(localRoadmap.id);
+        const localUpdatedAt = Date.parse(localRoadmap.updated_at || localRoadmap.created_at || '') || 0;
+        const dbUpdatedAt = Date.parse(dbRoadmap?.updated_at || dbRoadmap?.created_at || '') || 0;
+
+        // Checkbox changes are written to localStorage first. If SQLite was
+        // slow or temporarily failed, never let its older copy erase them on
+        // navigation/refresh; repair SQLite from the newer local copy instead.
+        if (!dbRoadmap || localUpdatedAt > dbUpdatedAt) {
+          map.set(localRoadmap.id, localRoadmap);
+          upsertRoadmap(localRoadmap).catch((error) => {
+            console.error('[Store] Roadmap SQLite repair failed:', error);
+          });
         }
       }
       roadmaps = Array.from(map.values());
